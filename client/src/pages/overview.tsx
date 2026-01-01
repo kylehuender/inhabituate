@@ -3,7 +3,7 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
-import { GradeDisplay } from "@/components/grade-display";
+import { CircularGradeChart } from "@/components/circular-grade-chart";
 import { FloatingActionButton } from "@/components/floating-action-button";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -100,10 +100,7 @@ export default function OverviewPage() {
         <CardContent className="p-8">
           <div className="flex flex-col items-center">
             <p className="text-sm text-muted-foreground mb-4">Overall Habit Grade</p>
-            <GradeDisplay 
-              percentage={overallStats?.percentage ?? 0} 
-              size="xl" 
-            />
+            <CircularGradeChart percentage={overallStats?.percentage ?? 0} size={180} />
           </div>
         </CardContent>
       </Card>
