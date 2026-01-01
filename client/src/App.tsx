@@ -1,4 +1,5 @@
-import { Switch, Route } from "wouter";
+import { useState } from "react";
+import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -9,16 +10,58 @@ import { useAuth } from "@/hooks/use-auth";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { FloatingActionButton } from "@/components/floating-action-button";
+import { HabitFormDialog } from "@/components/habit-form-dialog";
+import { apiRequest } from "@/lib/queryClient";
+import { useMutation } from "@tanstack/react-query";
+import { useToast } from "@/hooks/use-toast";
 import NotFound from "@/pages/not-found";
 import LandingPage from "@/pages/landing";
 import OverviewPage from "@/pages/overview";
 import HabitGridPage from "@/pages/habit-grid";
 import SettingsPage from "@/pages/settings";
+import type { Category } from "@shared/schema";
 
 function AuthenticatedLayout() {
+  const { toast } = useToast();
+  const [location] = useLocation();
+  const [isHabitDialogOpen, setIsHabitDialogOpen] = useState(false);
+  
   const { data: overallStats } = useQuery<{ percentage: number }>({
     queryKey: ["/api/stats/overall"],
   });
+
+  const { data: categories = [] } = useQuery<Category[]>({
+    queryKey: ["/api/categories"],
+  });
+
+  const createHabitMutation = useMutation({
+    mutationFn: async (data: { title: string; emoji: string; type: string; categoryId: string | null }) => {
+      return apiRequest("POST", "/api/habits", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      setIsHabitDialogOpen(false);
+      toast({ title: "Success", description: "Habit created successfully" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create habit", variant: "destructive" });
+    },
+  });
+
+  const getDefaultHabitType = () => {
+    if (location === "/daily") return "daily";
+    if (location === "/weekly") return "weekly";
+    if (location === "/monthly") return "monthly";
+    return "daily";
+  };
+
+  const handleSubmitHabit = (data: { title: string; emoji: string; type: string; categoryId: string | null }) => {
+    createHabitMutation.mutate(data);
+  };
+
+  const showFAB = location !== "/settings";
 
   const style = {
     "--sidebar-width": "16rem",
@@ -52,6 +95,19 @@ function AuthenticatedLayout() {
           </main>
         </div>
       </div>
+      
+      {showFAB && (
+        <FloatingActionButton onClick={() => setIsHabitDialogOpen(true)} />
+      )}
+
+      <HabitFormDialog
+        open={isHabitDialogOpen}
+        onOpenChange={setIsHabitDialogOpen}
+        onSubmit={handleSubmitHabit}
+        categories={categories}
+        defaultType={getDefaultHabitType()}
+        isLoading={createHabitMutation.isPending}
+      />
     </SidebarProvider>
   );
 }

@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -11,7 +11,8 @@ import { CategoryFormDialog } from "@/components/category-form-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { Plus, Edit2, Trash2, LogOut, Loader2, Save } from "lucide-react";
+import { useUpload } from "@/hooks/use-upload";
+import { Plus, Edit2, Trash2, LogOut, Loader2, Save, Upload, Key, Eye, EyeOff } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,6 +54,34 @@ export default function SettingsPage() {
   const [timezone, setTimezone] = useState("UTC");
   const [profileImageUrl, setProfileImageUrl] = useState("");
 
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const saveProfileImage = async (imageUrl: string) => {
+    try {
+      await apiRequest("PATCH", "/api/auth/profile", { profileImageUrl: imageUrl });
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      toast({ title: "Success", description: "Profile image saved" });
+    } catch (error) {
+      toast({ title: "Error", description: "Failed to save profile image", variant: "destructive" });
+    }
+  };
+
+  const { uploadFile, isUploading } = useUpload({
+    onSuccess: (response) => {
+      setProfileImageUrl(response.objectPath);
+      saveProfileImage(response.objectPath);
+    },
+    onError: (error) => {
+      toast({ title: "Error", description: error.message, variant: "destructive" });
+    },
+  });
+
   useEffect(() => {
     if (user) {
       setFirstName(user.firstName || "");
@@ -76,6 +105,26 @@ export default function SettingsPage() {
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to update profile", variant: "destructive" });
+    },
+  });
+
+  const setPasswordMutation = useMutation({
+    mutationFn: async (data: { currentPassword?: string; newPassword: string }) => {
+      return apiRequest("POST", "/api/auth/set-password", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      toast({ title: "Success", description: "Password updated successfully" });
+    },
+    onError: (error: any) => {
+      toast({ 
+        title: "Error", 
+        description: error?.message || "Failed to update password", 
+        variant: "destructive" 
+      });
     },
   });
 
@@ -139,6 +188,40 @@ export default function SettingsPage() {
     });
   };
 
+  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) {
+      if (!file.type.startsWith("image/")) {
+        toast({ title: "Error", description: "Please select an image file", variant: "destructive" });
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        toast({ title: "Error", description: "Image must be less than 5MB", variant: "destructive" });
+        return;
+      }
+      await uploadFile(file);
+    }
+  };
+
+  const handleSetPassword = () => {
+    if (newPassword !== confirmPassword) {
+      toast({ title: "Error", description: "Passwords do not match", variant: "destructive" });
+      return;
+    }
+    if (newPassword.length < 6) {
+      toast({ title: "Error", description: "Password must be at least 6 characters", variant: "destructive" });
+      return;
+    }
+
+    const hasExistingPassword = user?.password !== null && user?.password !== undefined;
+    setPasswordMutation.mutate({
+      currentPassword: hasExistingPassword ? currentPassword : undefined,
+      newPassword,
+    });
+  };
+
+  const hasPassword = user?.authProvider === "local" || (user?.password !== null && user?.password !== undefined);
+
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
       <h1 className="text-2xl font-semibold mb-8">Settings</h1>
@@ -176,16 +259,42 @@ export default function SettingsPage() {
                     </AvatarFallback>
                   </Avatar>
                   <div className="flex-1 space-y-2">
-                    <Label htmlFor="profile-image-url">Profile Image URL</Label>
-                    <Input
-                      id="profile-image-url"
-                      placeholder="https://example.com/avatar.jpg"
-                      value={profileImageUrl}
-                      onChange={(e) => setProfileImageUrl(e.target.value)}
-                      data-testid="input-profile-image-url"
-                    />
+                    <Label>Profile Image</Label>
+                    <div className="flex items-center gap-2">
+                      <input
+                        ref={fileInputRef}
+                        type="file"
+                        accept="image/*"
+                        onChange={handleFileChange}
+                        className="hidden"
+                        data-testid="input-profile-image-file"
+                      />
+                      <Button
+                        variant="outline"
+                        onClick={() => fileInputRef.current?.click()}
+                        disabled={isUploading}
+                        data-testid="button-upload-image"
+                      >
+                        {isUploading ? (
+                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                        ) : (
+                          <Upload className="h-4 w-4 mr-2" />
+                        )}
+                        {isUploading ? "Uploading..." : "Upload Image"}
+                      </Button>
+                      {profileImageUrl && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setProfileImageUrl("")}
+                          data-testid="button-remove-image"
+                        >
+                          Remove
+                        </Button>
+                      )}
+                    </div>
                     <p className="text-xs text-muted-foreground">
-                      Enter a URL to your profile image
+                      Upload an image (max 5MB)
                     </p>
                   </div>
                 </div>
@@ -243,6 +352,90 @@ export default function SettingsPage() {
             ) : (
               <Skeleton className="h-48 w-full" />
             )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <CardTitle className="text-lg">Password</CardTitle>
+                <CardDescription>
+                  {hasPassword ? "Change your password" : "Set a password for your account"}
+                </CardDescription>
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {hasPassword && (
+              <div className="space-y-2">
+                <Label htmlFor="current-password">Current Password</Label>
+                <div className="relative">
+                  <Input
+                    id="current-password"
+                    type={showCurrentPassword ? "text" : "password"}
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    placeholder="Enter current password"
+                    data-testid="input-current-password"
+                  />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="absolute right-0 top-0 h-full"
+                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
+                  >
+                    {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </Button>
+                </div>
+              </div>
+            )}
+            <div className="space-y-2">
+              <Label htmlFor="new-password">New Password</Label>
+              <div className="relative">
+                <Input
+                  id="new-password"
+                  type={showNewPassword ? "text" : "password"}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
+                  placeholder="Enter new password"
+                  data-testid="input-new-password"
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-0 top-0 h-full"
+                  onClick={() => setShowNewPassword(!showNewPassword)}
+                >
+                  {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </Button>
+              </div>
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="confirm-password">Confirm New Password</Label>
+              <Input
+                id="confirm-password"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="Confirm new password"
+                data-testid="input-confirm-password"
+              />
+            </div>
+            <Button
+              onClick={handleSetPassword}
+              disabled={setPasswordMutation.isPending || !newPassword || !confirmPassword}
+              data-testid="button-set-password"
+            >
+              {setPasswordMutation.isPending ? (
+                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+              ) : (
+                <Key className="h-4 w-4 mr-2" />
+              )}
+              {hasPassword ? "Change Password" : "Set Password"}
+            </Button>
           </CardContent>
         </Card>
 

@@ -50,6 +50,7 @@ interface HabitFormDialogProps {
   onSubmit: (data: HabitFormValues) => void;
   categories: Category[];
   habit?: Habit | null;
+  defaultType?: "daily" | "weekly" | "monthly";
   isLoading?: boolean;
 }
 
@@ -59,6 +60,7 @@ export function HabitFormDialog({
   onSubmit,
   categories,
   habit,
+  defaultType = "daily",
   isLoading = false,
 }: HabitFormDialogProps) {
   const isEditing = !!habit;
@@ -69,7 +71,7 @@ export function HabitFormDialog({
     defaultValues: {
       title: "",
       emoji: "",
-      type: "daily",
+      type: defaultType,
       categoryId: null,
     },
   });
@@ -88,12 +90,12 @@ export function HabitFormDialog({
         form.reset({
           title: "",
           emoji: "",
-          type: "daily",
+          type: defaultType,
           categoryId: null,
         });
       }
     }
-  }, [open, habit, form]);
+  }, [open, habit, form, defaultType]);
 
   const handleOpenChange = (newOpen: boolean) => {
     onOpenChange(newOpen);

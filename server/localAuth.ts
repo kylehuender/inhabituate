@@ -121,4 +121,106 @@ export function setupLocalAuth(app: Express) {
       res.json({ message: "Logged out successfully" });
     });
   });
+
+  const setPasswordSchema = z.object({
+    currentPassword: z.string().optional(),
+    newPassword: z.string().min(6, "Password must be at least 6 characters"),
+  });
+
+  const getUserIdFromRequest = (req: any): string | null => {
+    if (req.session?.userId && req.session?.authProvider === "local") {
+      return req.session.userId;
+    }
+    if (req.user?.claims?.sub) {
+      return req.user.claims.sub;
+    }
+    return null;
+  };
+
+  app.post("/api/auth/set-password", async (req: any, res) => {
+    try {
+      const userId = getUserIdFromRequest(req);
+      
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const result = setPasswordSchema.safeParse(req.body);
+      if (!result.success) {
+        return res.status(400).json({ message: result.error.errors[0].message });
+      }
+
+      const { currentPassword, newPassword } = result.data;
+
+      const [user] = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      if (user.password) {
+        if (!currentPassword) {
+          return res.status(400).json({ message: "Current password is required" });
+        }
+        const validPassword = await comparePasswords(currentPassword, user.password);
+        if (!validPassword) {
+          return res.status(401).json({ message: "Current password is incorrect" });
+        }
+      }
+
+      const hashedPassword = await hashPassword(newPassword);
+
+      await db
+        .update(users)
+        .set({ password: hashedPassword })
+        .where(eq(users.id, userId));
+
+      res.json({ message: "Password updated successfully" });
+    } catch (error) {
+      console.error("Set password error:", error);
+      res.status(500).json({ message: "Failed to update password" });
+    }
+  });
+
+  app.delete("/api/auth/password", async (req: any, res) => {
+    try {
+      const userId = getUserIdFromRequest(req);
+      
+      if (!userId) {
+        return res.status(401).json({ message: "Not authenticated" });
+      }
+
+      const [user] = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+
+      if (!user) {
+        return res.status(404).json({ message: "User not found" });
+      }
+
+      if (user.authProvider === "local" && !user.password) {
+        return res.status(400).json({ message: "No password to remove" });
+      }
+
+      if (user.authProvider === "local") {
+        return res.status(400).json({ message: "Cannot remove password for email/password accounts" });
+      }
+
+      await db
+        .update(users)
+        .set({ password: null })
+        .where(eq(users.id, userId));
+
+      res.json({ message: "Password removed successfully" });
+    } catch (error) {
+      console.error("Remove password error:", error);
+      res.status(500).json({ message: "Failed to remove password" });
+    }
+  });
 }

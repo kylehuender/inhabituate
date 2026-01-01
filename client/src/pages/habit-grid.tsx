@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef } from "react";
+import { useMemo, useState, useRef } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -6,7 +6,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { GradeBadge, GradeDisplay } from "@/components/grade-display";
-import { FloatingActionButton } from "@/components/floating-action-button";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
@@ -38,7 +37,6 @@ interface HabitGridPageProps {
 
 export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   const { toast } = useToast();
-  const [isHabitDialogOpen, setIsHabitDialogOpen] = useState(false);
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [deletingHabit, setDeletingHabit] = useState<Habit | null>(null);
   const [offset, setOffset] = useState(0);
@@ -65,21 +63,6 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to update habit", variant: "destructive" });
-    },
-  });
-
-  const createHabitMutation = useMutation({
-    mutationFn: async (data: { title: string; emoji: string; type: string; categoryId: string | null }) => {
-      return apiRequest("POST", "/api/habits", data);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
-      setIsHabitDialogOpen(false);
-      toast({ title: "Success", description: "Habit created successfully" });
-    },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to create habit", variant: "destructive" });
     },
   });
 
@@ -278,8 +261,6 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   const handleSubmitHabit = (data: { title: string; emoji: string; type: string; categoryId: string | null }) => {
     if (editingHabit) {
       updateHabitMutation.mutate({ id: editingHabit.id, data });
-    } else {
-      createHabitMutation.mutate({ ...data, type });
     }
   };
 
@@ -454,20 +435,17 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
         </CardContent>
       </Card>
 
-      <FloatingActionButton onClick={() => setIsHabitDialogOpen(true)} />
-
       <HabitFormDialog
-        open={isHabitDialogOpen || !!editingHabit}
+        open={!!editingHabit}
         onOpenChange={(open) => {
           if (!open) {
-            setIsHabitDialogOpen(false);
             setEditingHabit(null);
           }
         }}
         onSubmit={handleSubmitHabit}
         categories={categories}
         habit={editingHabit}
-        isLoading={createHabitMutation.isPending || updateHabitMutation.isPending}
+        isLoading={updateHabitMutation.isPending}
       />
 
       <AlertDialog open={!!deletingHabit} onOpenChange={() => setDeletingHabit(null)}>

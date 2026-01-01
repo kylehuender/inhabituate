@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { setupAuth, registerAuthRoutes, isAuthenticated as replitIsAuthenticated } from "./replit_integrations/auth";
 import { setupLocalAuth } from "./localAuth";
+import { registerObjectStorageRoutes } from "./replit_integrations/object_storage";
 import { insertHabitSchema, insertCategorySchema, insertHabitCompletionSchema } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
@@ -44,6 +45,7 @@ export async function registerRoutes(
   await setupAuth(app);
   registerAuthRoutes(app);
   setupLocalAuth(app);
+  registerObjectStorageRoutes(app);
 
   app.get("/api/auth/user", async (req: any, res) => {
     try {
