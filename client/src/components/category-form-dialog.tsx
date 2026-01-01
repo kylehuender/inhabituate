@@ -1,4 +1,5 @@
 import { useForm } from "react-hook-form";
+import { useEffect } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
@@ -53,23 +54,29 @@ export function CategoryFormDialog({
   const form = useForm<CategoryFormValues>({
     resolver: zodResolver(categoryFormSchema),
     defaultValues: {
-      name: category?.name ?? "",
-      color: category?.color ?? "",
+      name: "",
+      color: "",
     },
   });
 
-  const handleOpenChange = (newOpen: boolean) => {
-    if (!newOpen) {
-      form.reset({
-        name: "",
-        color: "",
-      });
-    } else if (category) {
-      form.reset({
-        name: category.name,
-        color: category.color,
-      });
+  // Reset form when dialog opens or category changes
+  useEffect(() => {
+    if (open) {
+      if (category) {
+        form.reset({
+          name: category.name,
+          color: category.color,
+        });
+      } else {
+        form.reset({
+          name: "",
+          color: "",
+        });
+      }
     }
+  }, [open, category, form]);
+
+  const handleOpenChange = (newOpen: boolean) => {
     onOpenChange(newOpen);
   };
 

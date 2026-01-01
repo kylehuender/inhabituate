@@ -1,15 +1,17 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CategoryFormDialog } from "@/components/category-form-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { Plus, Edit2, Trash2, LogOut, Shield, Bell } from "lucide-react";
+import { Plus, Edit2, Trash2, LogOut, Loader2, Save } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -22,6 +24,23 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { Category } from "@shared/schema";
 
+const TIMEZONES = [
+  { value: "America/New_York", label: "Eastern Time (ET)" },
+  { value: "America/Chicago", label: "Central Time (CT)" },
+  { value: "America/Denver", label: "Mountain Time (MT)" },
+  { value: "America/Los_Angeles", label: "Pacific Time (PT)" },
+  { value: "America/Anchorage", label: "Alaska Time (AKT)" },
+  { value: "Pacific/Honolulu", label: "Hawaii Time (HT)" },
+  { value: "Europe/London", label: "London (GMT)" },
+  { value: "Europe/Paris", label: "Paris (CET)" },
+  { value: "Europe/Berlin", label: "Berlin (CET)" },
+  { value: "Asia/Tokyo", label: "Tokyo (JST)" },
+  { value: "Asia/Shanghai", label: "Shanghai (CST)" },
+  { value: "Asia/Kolkata", label: "India (IST)" },
+  { value: "Australia/Sydney", label: "Sydney (AEST)" },
+  { value: "UTC", label: "UTC" },
+];
+
 export default function SettingsPage() {
   const { toast } = useToast();
   const { user, logout, isLoggingOut } = useAuth();
@@ -29,8 +48,35 @@ export default function SettingsPage() {
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
 
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
+  const [timezone, setTimezone] = useState("UTC");
+  const [profileImageUrl, setProfileImageUrl] = useState("");
+
+  useEffect(() => {
+    if (user) {
+      setFirstName(user.firstName || "");
+      setLastName(user.lastName || "");
+      setTimezone(user.timezone || "UTC");
+      setProfileImageUrl(user.profileImageUrl || "");
+    }
+  }, [user]);
+
   const { data: categories = [], isLoading: categoriesLoading } = useQuery<Category[]>({
     queryKey: ["/api/categories"],
+  });
+
+  const updateProfileMutation = useMutation({
+    mutationFn: async (data: { firstName?: string; lastName?: string; timezone?: string; profileImageUrl?: string }) => {
+      return apiRequest("PATCH", "/api/auth/profile", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      toast({ title: "Success", description: "Profile updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update profile", variant: "destructive" });
+    },
   });
 
   const createCategoryMutation = useMutation({
@@ -84,6 +130,15 @@ export default function SettingsPage() {
     }
   };
 
+  const handleSaveProfile = () => {
+    updateProfileMutation.mutate({
+      firstName,
+      lastName,
+      timezone,
+      profileImageUrl,
+    });
+  };
+
   return (
     <div className="max-w-4xl mx-auto px-6 py-8">
       <h1 className="text-2xl font-semibold mb-8">Settings</h1>
@@ -91,40 +146,124 @@ export default function SettingsPage() {
       <div className="space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Account</CardTitle>
-            <CardDescription>Your account information and settings</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {user ? (
-              <div className="flex items-center gap-4">
-                <Avatar className="h-16 w-16">
-                  <AvatarImage src={user.profileImageUrl ?? undefined} alt={user.firstName ?? "User"} />
-                  <AvatarFallback className="text-lg">
-                    {user.firstName?.[0] ?? user.email?.[0] ?? "U"}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex-1">
-                  <p className="text-lg font-medium" data-testid="text-settings-name">
-                    {user.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "User"}
-                  </p>
-                  <p className="text-sm text-muted-foreground" data-testid="text-settings-email">
-                    {user.email}
-                  </p>
-                </div>
-                <Button
-                  variant="outline"
-                  onClick={() => logout()}
-                  disabled={isLoggingOut}
-                  data-testid="button-settings-logout"
-                >
-                  <LogOut className="h-4 w-4 mr-2" />
-                  {isLoggingOut ? "Logging out..." : "Log Out"}
-                </Button>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <CardTitle className="text-lg">Profile</CardTitle>
+                <CardDescription>Update your personal information</CardDescription>
               </div>
+              <Button
+                onClick={handleSaveProfile}
+                disabled={updateProfileMutation.isPending}
+                data-testid="button-save-profile"
+              >
+                {updateProfileMutation.isPending ? (
+                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                ) : (
+                  <Save className="h-4 w-4 mr-2" />
+                )}
+                Save Changes
+              </Button>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            {user ? (
+              <>
+                <div className="flex items-center gap-6">
+                  <Avatar className="h-20 w-20">
+                    <AvatarImage src={profileImageUrl || undefined} alt={firstName || "User"} />
+                    <AvatarFallback className="text-xl">
+                      {firstName?.[0] ?? user.email?.[0] ?? "U"}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 space-y-2">
+                    <Label htmlFor="profile-image-url">Profile Image URL</Label>
+                    <Input
+                      id="profile-image-url"
+                      placeholder="https://example.com/avatar.jpg"
+                      value={profileImageUrl}
+                      onChange={(e) => setProfileImageUrl(e.target.value)}
+                      data-testid="input-profile-image-url"
+                    />
+                    <p className="text-xs text-muted-foreground">
+                      Enter a URL to your profile image
+                    </p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="first-name">First Name</Label>
+                    <Input
+                      id="first-name"
+                      placeholder="John"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      data-testid="input-first-name"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="last-name">Last Name</Label>
+                    <Input
+                      id="last-name"
+                      placeholder="Doe"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      data-testid="input-last-name"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="email">Email</Label>
+                  <Input
+                    id="email"
+                    value={user.email || ""}
+                    disabled
+                    className="bg-muted"
+                    data-testid="input-email"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="timezone">Timezone</Label>
+                  <Select value={timezone} onValueChange={setTimezone}>
+                    <SelectTrigger id="timezone" data-testid="select-timezone">
+                      <SelectValue placeholder="Select timezone" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {TIMEZONES.map((tz) => (
+                        <SelectItem key={tz.value} value={tz.value}>
+                          {tz.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </>
             ) : (
-              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-48 w-full" />
             )}
           </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <CardTitle className="text-lg">Account</CardTitle>
+                <CardDescription>Manage your account</CardDescription>
+              </div>
+              <Button
+                variant="outline"
+                onClick={() => logout()}
+                disabled={isLoggingOut}
+                data-testid="button-settings-logout"
+              >
+                <LogOut className="h-4 w-4 mr-2" />
+                {isLoggingOut ? "Logging out..." : "Log Out"}
+              </Button>
+            </div>
+          </CardHeader>
         </Card>
 
         <Card>
@@ -171,7 +310,6 @@ export default function SettingsPage() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8"
                         onClick={() => setEditingCategory(category)}
                         data-testid={`button-edit-category-${category.id}`}
                       >
@@ -180,7 +318,7 @@ export default function SettingsPage() {
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="h-8 w-8 text-destructive"
+                        className="text-destructive"
                         onClick={() => setDeletingCategory(category)}
                         data-testid={`button-delete-category-${category.id}`}
                       >
@@ -191,44 +329,6 @@ export default function SettingsPage() {
                 ))}
               </div>
             )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Security</CardTitle>
-            <CardDescription>Manage your account security settings</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="flex items-center gap-4 p-4 rounded-lg border">
-              <Shield className="h-5 w-5 text-muted-foreground" />
-              <div className="flex-1">
-                <p className="font-medium">Password & Authentication</p>
-                <p className="text-sm text-muted-foreground">
-                  Managed through your Replit account
-                </p>
-              </div>
-              <Badge variant="secondary">Secure</Badge>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Notifications</CardTitle>
-            <CardDescription>Configure your notification preferences</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center gap-4 p-4 rounded-lg border">
-              <Bell className="h-5 w-5 text-muted-foreground" />
-              <div className="flex-1">
-                <p className="font-medium">Notification Settings</p>
-                <p className="text-sm text-muted-foreground">
-                  Coming soon in a future update
-                </p>
-              </div>
-              <Badge variant="outline">Coming Soon</Badge>
-            </div>
           </CardContent>
         </Card>
       </div>
@@ -242,8 +342,9 @@ export default function SettingsPage() {
           }
         }}
         onSubmit={handleSubmitCategory}
-        category={editingCategory}
-        isLoading={createCategoryMutation.isPending || updateCategoryMutation.isPending}
+        defaultValues={editingCategory ? { name: editingCategory.name, color: editingCategory.color } : undefined}
+        isSubmitting={createCategoryMutation.isPending || updateCategoryMutation.isPending}
+        mode={editingCategory ? "edit" : "create"}
       />
 
       <AlertDialog open={!!deletingCategory} onOpenChange={() => setDeletingCategory(null)}>
@@ -251,7 +352,7 @@ export default function SettingsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Category</AlertDialogTitle>
             <AlertDialogDescription>
-              Are you sure you want to delete &quot;{deletingCategory?.name}&quot;? Habits in this category will no longer be categorized.
+              Are you sure you want to delete "{deletingCategory?.name}"? Habits in this category will become uncategorized.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -261,7 +362,7 @@ export default function SettingsPage() {
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               data-testid="button-confirm-delete-category"
             >
-              Delete
+              {deleteCategoryMutation.isPending ? "Deleting..." : "Delete"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

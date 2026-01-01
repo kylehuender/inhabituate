@@ -1,6 +1,9 @@
 import { useForm } from "react-hook-form";
+import { useEffect, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
+import Picker from "@emoji-mart/react";
+import data from "@emoji-mart/data";
 import {
   Dialog,
   DialogContent,
@@ -16,6 +19,11 @@ import {
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,12 +34,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import type { Habit, Category } from "@shared/schema";
-
-const EMOJI_OPTIONS = [
-  "💪", "🏃", "📚", "💧", "🥗", "😴", "🧘", "✍️", 
-  "🎯", "💰", "🚫", "🌅", "🎵", "💊", "🧹", "📱",
-  "🌿", "🏋️", "🍎", "📖", "🧠", "❤️", "🌟", "🔥",
-];
 
 const habitFormSchema = z.object({
   title: z.string().min(1, "Title is required").max(100),
@@ -60,34 +62,40 @@ export function HabitFormDialog({
   isLoading = false,
 }: HabitFormDialogProps) {
   const isEditing = !!habit;
+  const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   
   const form = useForm<HabitFormValues>({
     resolver: zodResolver(habitFormSchema),
     defaultValues: {
-      title: habit?.title ?? "",
-      emoji: habit?.emoji ?? "",
-      type: habit?.type ?? "daily",
-      categoryId: habit?.categoryId ?? null,
+      title: "",
+      emoji: "",
+      type: "daily",
+      categoryId: null,
     },
   });
 
-  // Reset form when dialog opens/closes or habit changes
-  const handleOpenChange = (newOpen: boolean) => {
-    if (!newOpen) {
-      form.reset({
-        title: "",
-        emoji: "",
-        type: "daily",
-        categoryId: null,
-      });
-    } else if (habit) {
-      form.reset({
-        title: habit.title,
-        emoji: habit.emoji,
-        type: habit.type,
-        categoryId: habit.categoryId,
-      });
+  // Reset form when dialog opens or habit changes
+  useEffect(() => {
+    if (open) {
+      if (habit) {
+        form.reset({
+          title: habit.title,
+          emoji: habit.emoji,
+          type: habit.type,
+          categoryId: habit.categoryId,
+        });
+      } else {
+        form.reset({
+          title: "",
+          emoji: "",
+          type: "daily",
+          categoryId: null,
+        });
+      }
     }
+  }, [open, habit, form]);
+
+  const handleOpenChange = (newOpen: boolean) => {
     onOpenChange(newOpen);
   };
 
@@ -117,23 +125,34 @@ export function HabitFormDialog({
                 <FormItem>
                   <FormLabel>Emoji</FormLabel>
                   <FormControl>
-                    <div className="grid grid-cols-8 gap-2">
-                      {EMOJI_OPTIONS.map((emoji) => (
-                        <button
-                          key={emoji}
+                    <Popover open={emojiPickerOpen} onOpenChange={setEmojiPickerOpen}>
+                      <PopoverTrigger asChild>
+                        <Button
+                          variant="outline"
                           type="button"
-                          onClick={() => field.onChange(emoji)}
-                          className={`p-2 rounded-md text-xl transition-colors hover-elevate ${
-                            field.value === emoji
-                              ? "bg-primary text-primary-foreground"
-                              : "bg-muted"
-                          }`}
-                          data-testid={`button-emoji-${emoji}`}
+                          className="w-full justify-start text-left font-normal"
+                          data-testid="button-emoji-picker"
                         >
-                          {emoji}
-                        </button>
-                      ))}
-                    </div>
+                          {field.value ? (
+                            <span className="text-2xl mr-2">{field.value}</span>
+                          ) : (
+                            <span className="text-muted-foreground">Select an emoji</span>
+                          )}
+                        </Button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto p-0" align="start">
+                        <Picker
+                          data={data}
+                          onEmojiSelect={(emoji: { native: string }) => {
+                            field.onChange(emoji.native);
+                            setEmojiPickerOpen(false);
+                          }}
+                          theme="auto"
+                          previewPosition="none"
+                          skinTonePosition="none"
+                        />
+                      </PopoverContent>
+                    </Popover>
                   </FormControl>
                   <FormMessage />
                 </FormItem>

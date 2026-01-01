@@ -1,5 +1,5 @@
 import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, integer, boolean, date, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, text, varchar, integer, boolean, date, timestamp, pgEnum } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -29,6 +29,7 @@ export const habits = pgTable("habits", {
   emoji: text("emoji").notNull(),
   type: habitTypeEnum("type").notNull(),
   categoryId: varchar("category_id"),
+  createdAt: date("created_at").notNull().default(sql`CURRENT_DATE`),
 });
 
 export const habitsRelations = relations(habits, ({ one, many }) => ({
@@ -61,6 +62,7 @@ export const insertCategorySchema = createInsertSchema(categories).omit({
 
 export const insertHabitSchema = createInsertSchema(habits).omit({
   id: true,
+  createdAt: true,
 });
 
 export const insertHabitCompletionSchema = createInsertSchema(habitCompletions).omit({

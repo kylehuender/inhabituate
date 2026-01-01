@@ -115,20 +115,25 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
 
   // Generate date columns based on type
   const columns = useMemo(() => {
-    const cols: { key: string; label: string; subLabel: string; isCurrent: boolean }[] = [];
+    const cols: { key: string; label: string; subLabel: string; isCurrent: boolean; isPast: boolean }[] = [];
     const visibleCount = type === "daily" ? 14 : type === "weekly" ? 12 : 12;
+    const todayKey = formatDateKey(today);
+    const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
+    const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
 
     if (type === "daily") {
       for (let i = 0; i < visibleCount; i++) {
         const date = new Date(today);
         date.setDate(date.getDate() - offset + i - Math.floor(visibleCount / 2));
         const key = formatDateKey(date);
-        const isCurrent = key === formatDateKey(today);
+        const isCurrent = key === todayKey;
+        const isPast = key < todayKey;
         cols.push({
           key,
           label: date.getDate().toString(),
           subLabel: getMonthName(date.getMonth()),
           isCurrent,
+          isPast,
         });
       }
     } else if (type === "weekly") {
@@ -138,12 +143,14 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
         weekDate.setDate(weekDate.getDate() + weekOffset * 7);
         const weekNum = getWeekNumber(weekDate);
         const key = `${weekDate.getFullYear()}-W${weekNum.toString().padStart(2, "0")}`;
-        const currentWeek = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
+        const isCurrent = key === currentWeekKey;
+        const isPast = key < currentWeekKey;
         cols.push({
           key,
           label: `W${weekNum}`,
           subLabel: weekDate.getFullYear().toString(),
-          isCurrent: key === currentWeek,
+          isCurrent,
+          isPast,
         });
       }
     } else {
@@ -151,12 +158,14 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
         const monthOffset = -offset + i - Math.floor(visibleCount / 2);
         const monthDate = new Date(currentYear, today.getMonth() + monthOffset, 1);
         const key = `${monthDate.getFullYear()}-${(monthDate.getMonth() + 1).toString().padStart(2, "0")}`;
-        const currentKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
+        const isCurrent = key === currentMonthKey;
+        const isPast = key < currentMonthKey;
         cols.push({
           key,
           label: getMonthName(monthDate.getMonth()),
           subLabel: monthDate.getFullYear().toString(),
-          isCurrent: key === currentKey,
+          isCurrent,
+          isPast,
         });
       }
     }
@@ -191,13 +200,51 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     return stats;
   }, [columns, filteredHabits]);
 
-  // Calculate habit stats (percentage for each habit)
+  // Get today's date key for comparison
+  const todayKey = formatDateKey(today);
+
+  // Helper to check if a column date is in the past or current (not future)
+  const isDateKeyPastOrCurrent = (dateKey: string): boolean => {
+    if (type === "daily") {
+      return dateKey <= todayKey;
+    } else if (type === "weekly") {
+      const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
+      return dateKey <= currentWeekKey;
+    } else {
+      const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
+      return dateKey <= currentMonthKey;
+    }
+  };
+
+  // Helper to check if a column date is on or after habit creation
+  const isDateKeyAfterCreation = (dateKey: string, createdAt: string): boolean => {
+    if (type === "daily") {
+      return dateKey >= createdAt;
+    } else if (type === "weekly") {
+      const createdDate = new Date(createdAt);
+      const createdWeekKey = `${createdDate.getFullYear()}-W${getWeekNumber(createdDate).toString().padStart(2, "0")}`;
+      return dateKey >= createdWeekKey;
+    } else {
+      const createdDate = new Date(createdAt);
+      const createdMonthKey = `${createdDate.getFullYear()}-${(createdDate.getMonth() + 1).toString().padStart(2, "0")}`;
+      return dateKey >= createdMonthKey;
+    }
+  };
+
+  // Calculate habit stats (percentage for each habit - only count from createdAt to today)
   const habitStats = useMemo(() => {
     const stats: Record<string, { completed: number; total: number }> = {};
 
     filteredHabits.forEach((habit) => {
-      const total = columns.length;
-      const completed = columns.filter((col) => {
+      const createdAt = habit.createdAt || todayKey;
+      
+      // Only count columns that are: after creation AND not in the future
+      const validColumns = columns.filter((col) => 
+        isDateKeyAfterCreation(col.key, createdAt) && isDateKeyPastOrCurrent(col.key)
+      );
+      
+      const total = validColumns.length;
+      const completed = validColumns.filter((col) => {
         const completion = habit.completions.find((c) => c.date === col.key);
         return completion?.completed;
       }).length;
@@ -206,7 +253,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     });
 
     return stats;
-  }, [filteredHabits, columns]);
+  }, [filteredHabits, columns, todayKey, type]);
 
   const getCompletionStatus = (habitId: string, dateKey: string): boolean => {
     const habit = filteredHabits.find((h) => h.id === habitId);
@@ -299,7 +346,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           key={col.key}
                           className={`p-2 text-center min-w-[60px] ${
                             col.isCurrent ? "bg-primary/10" : ""
-                          }`}
+                          } ${col.isPast ? "opacity-50" : ""}`}
                         >
                           <div className="text-sm font-medium">{col.label}</div>
                           <div className="text-xs text-muted-foreground">{col.subLabel}</div>
@@ -319,7 +366,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                         return (
                           <td
                             key={col.key}
-                            className={`p-2 text-center ${col.isCurrent ? "bg-primary/10" : ""}`}
+                            className={`p-2 text-center ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
                           >
                             {stats?.total > 0 && (
                               <GradeBadge percentage={percentage} />
@@ -380,7 +427,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                             return (
                               <td
                                 key={col.key}
-                                className={`p-2 text-center ${col.isCurrent ? "bg-primary/10" : ""}`}
+                                className={`p-2 text-center ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
                               >
                                 <Checkbox
                                   checked={isCompleted}
