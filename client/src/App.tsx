@@ -69,32 +69,34 @@ function AuthenticatedLayout() {
   };
 
   return (
-    <SidebarProvider style={style as React.CSSProperties}>
-      <div className="flex h-screen w-full">
-        <AppSidebar overallPercentage={overallStats?.percentage ?? 0} />
-        <div className="flex flex-col flex-1 overflow-hidden">
-          <header className="flex items-center justify-between gap-4 p-3 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
-            <SidebarTrigger data-testid="button-sidebar-toggle" />
-            <ThemeToggle />
-          </header>
-          <main className="flex-1 overflow-auto bg-background">
-            <Switch>
-              <Route path="/" component={OverviewPage} />
-              <Route path="/daily">
-                {() => <HabitGridPage type="daily" title="Daily Habits" />}
-              </Route>
-              <Route path="/weekly">
-                {() => <HabitGridPage type="weekly" title="Weekly Habits" />}
-              </Route>
-              <Route path="/monthly">
-                {() => <HabitGridPage type="monthly" title="Monthly Habits" />}
-              </Route>
-              <Route path="/settings" component={SettingsPage} />
-              <Route component={NotFound} />
-            </Switch>
-          </main>
+    <>
+      <SidebarProvider style={style as React.CSSProperties}>
+        <div className="flex h-screen w-full">
+          <AppSidebar overallPercentage={overallStats?.percentage ?? 0} />
+          <div className="flex flex-col flex-1 overflow-hidden">
+            <header className="flex items-center justify-between gap-4 p-3 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+              <SidebarTrigger data-testid="button-sidebar-toggle" />
+              <ThemeToggle />
+            </header>
+            <main className="flex-1 overflow-auto bg-background">
+              <Switch>
+                <Route path="/" component={OverviewPage} />
+                <Route path="/daily">
+                  {() => <HabitGridPage type="daily" title="Daily Habits" />}
+                </Route>
+                <Route path="/weekly">
+                  {() => <HabitGridPage type="weekly" title="Weekly Habits" />}
+                </Route>
+                <Route path="/monthly">
+                  {() => <HabitGridPage type="monthly" title="Monthly Habits" />}
+                </Route>
+                <Route path="/settings" component={SettingsPage} />
+                <Route component={NotFound} />
+              </Switch>
+            </main>
+          </div>
         </div>
-      </div>
+      </SidebarProvider>
       
       {showFAB && (
         <FloatingActionButton onClick={() => setIsHabitDialogOpen(true)} />
@@ -108,7 +110,7 @@ function AuthenticatedLayout() {
         defaultType={getDefaultHabitType()}
         isLoading={createHabitMutation.isPending}
       />
-    </SidebarProvider>
+    </>
   );
 }
 
