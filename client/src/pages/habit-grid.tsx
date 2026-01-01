@@ -1,0 +1,448 @@
+import { useState, useMemo, useRef } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
+import { GradeBadge, GradeDisplay } from "@/components/grade-display";
+import { FloatingActionButton } from "@/components/floating-action-button";
+import { HabitFormDialog } from "@/components/habit-form-dialog";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import {
+  formatDateKey,
+  calculatePercentage,
+  getWeekNumber,
+  getMonthName,
+} from "@/lib/gradeUtils";
+import { Edit2, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import type { HabitWithCompletions, Category, Habit } from "@shared/schema";
+
+type HabitType = "daily" | "weekly" | "monthly";
+
+interface HabitGridPageProps {
+  type: HabitType;
+  title: string;
+}
+
+export default function HabitGridPage({ type, title }: HabitGridPageProps) {
+  const { toast } = useToast();
+  const [isHabitDialogOpen, setIsHabitDialogOpen] = useState(false);
+  const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
+  const [deletingHabit, setDeletingHabit] = useState<Habit | null>(null);
+  const [offset, setOffset] = useState(0);
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const today = new Date();
+  const currentYear = today.getFullYear();
+
+  const { data: habits, isLoading: habitsLoading } = useQuery<HabitWithCompletions[]>({
+    queryKey: ["/api/habits"],
+  });
+
+  const { data: categories = [] } = useQuery<Category[]>({
+    queryKey: ["/api/categories"],
+  });
+
+  const toggleCompletionMutation = useMutation({
+    mutationFn: async ({ habitId, date, completed }: { habitId: string; date: string; completed: boolean }) => {
+      return apiRequest("POST", "/api/completions", { habitId, date, completed });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update habit", variant: "destructive" });
+    },
+  });
+
+  const createHabitMutation = useMutation({
+    mutationFn: async (data: { title: string; emoji: string; type: string; categoryId: string | null }) => {
+      return apiRequest("POST", "/api/habits", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      setIsHabitDialogOpen(false);
+      toast({ title: "Success", description: "Habit created successfully" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create habit", variant: "destructive" });
+    },
+  });
+
+  const updateHabitMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: { title: string; emoji: string; type: string; categoryId: string | null } }) => {
+      return apiRequest("PATCH", `/api/habits/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      setEditingHabit(null);
+      toast({ title: "Success", description: "Habit updated successfully" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update habit", variant: "destructive" });
+    },
+  });
+
+  const deleteHabitMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return apiRequest("DELETE", `/api/habits/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      setDeletingHabit(null);
+      toast({ title: "Success", description: "Habit deleted successfully" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to delete habit", variant: "destructive" });
+    },
+  });
+
+  // Generate date columns based on type
+  const columns = useMemo(() => {
+    const cols: { key: string; label: string; subLabel: string; isCurrent: boolean }[] = [];
+    const visibleCount = type === "daily" ? 14 : type === "weekly" ? 12 : 12;
+
+    if (type === "daily") {
+      for (let i = 0; i < visibleCount; i++) {
+        const date = new Date(today);
+        date.setDate(date.getDate() - offset + i - Math.floor(visibleCount / 2));
+        const key = formatDateKey(date);
+        const isCurrent = key === formatDateKey(today);
+        cols.push({
+          key,
+          label: date.getDate().toString(),
+          subLabel: getMonthName(date.getMonth()),
+          isCurrent,
+        });
+      }
+    } else if (type === "weekly") {
+      for (let i = 0; i < visibleCount; i++) {
+        const weekOffset = -offset + i - Math.floor(visibleCount / 2);
+        const weekDate = new Date(today);
+        weekDate.setDate(weekDate.getDate() + weekOffset * 7);
+        const weekNum = getWeekNumber(weekDate);
+        const key = `${weekDate.getFullYear()}-W${weekNum.toString().padStart(2, "0")}`;
+        const currentWeek = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
+        cols.push({
+          key,
+          label: `W${weekNum}`,
+          subLabel: weekDate.getFullYear().toString(),
+          isCurrent: key === currentWeek,
+        });
+      }
+    } else {
+      for (let i = 0; i < visibleCount; i++) {
+        const monthOffset = -offset + i - Math.floor(visibleCount / 2);
+        const monthDate = new Date(currentYear, today.getMonth() + monthOffset, 1);
+        const key = `${monthDate.getFullYear()}-${(monthDate.getMonth() + 1).toString().padStart(2, "0")}`;
+        const currentKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
+        cols.push({
+          key,
+          label: getMonthName(monthDate.getMonth()),
+          subLabel: monthDate.getFullYear().toString(),
+          isCurrent: key === currentKey,
+        });
+      }
+    }
+
+    return cols;
+  }, [type, offset, today, currentYear]);
+
+  // Filter habits by type
+  const filteredHabits = useMemo(() => {
+    if (!habits) return [];
+    return habits.filter((h) => h.type === type);
+  }, [habits, type]);
+
+  // Calculate column stats (percentage for each date)
+  const columnStats = useMemo(() => {
+    const stats: Record<string, { completed: number; total: number }> = {};
+    
+    columns.forEach((col) => {
+      let completed = 0;
+      let total = filteredHabits.length;
+
+      filteredHabits.forEach((habit) => {
+        const completion = habit.completions.find((c) => c.date === col.key);
+        if (completion?.completed) {
+          completed++;
+        }
+      });
+
+      stats[col.key] = { completed, total };
+    });
+
+    return stats;
+  }, [columns, filteredHabits]);
+
+  // Calculate habit stats (percentage for each habit)
+  const habitStats = useMemo(() => {
+    const stats: Record<string, { completed: number; total: number }> = {};
+
+    filteredHabits.forEach((habit) => {
+      const total = columns.length;
+      const completed = columns.filter((col) => {
+        const completion = habit.completions.find((c) => c.date === col.key);
+        return completion?.completed;
+      }).length;
+
+      stats[habit.id] = { completed, total };
+    });
+
+    return stats;
+  }, [filteredHabits, columns]);
+
+  const getCompletionStatus = (habitId: string, dateKey: string): boolean => {
+    const habit = filteredHabits.find((h) => h.id === habitId);
+    if (!habit) return false;
+    const completion = habit.completions.find((c) => c.date === dateKey);
+    return completion?.completed ?? false;
+  };
+
+  const handleToggleCompletion = (habitId: string, dateKey: string) => {
+    const currentStatus = getCompletionStatus(habitId, dateKey);
+    toggleCompletionMutation.mutate({
+      habitId,
+      date: dateKey,
+      completed: !currentStatus,
+    });
+  };
+
+  const handleEditHabit = (habit: Habit) => {
+    setEditingHabit(habit);
+  };
+
+  const handleSubmitHabit = (data: { title: string; emoji: string; type: string; categoryId: string | null }) => {
+    if (editingHabit) {
+      updateHabitMutation.mutate({ id: editingHabit.id, data });
+    } else {
+      createHabitMutation.mutate({ ...data, type });
+    }
+  };
+
+  return (
+    <div className="h-full flex flex-col px-6 py-8">
+      <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setOffset((o) => o + 1)}
+            data-testid="button-nav-prev"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setOffset(0)}
+            data-testid="button-nav-today"
+          >
+            Today
+          </Button>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setOffset((o) => o - 1)}
+            data-testid="button-nav-next"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </Button>
+        </div>
+      </div>
+
+      <Card className="flex-1 overflow-hidden">
+        <CardContent className="p-0 h-full">
+          {habitsLoading ? (
+            <div className="p-6 space-y-4">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} className="h-12 w-full" />
+              ))}
+            </div>
+          ) : filteredHabits.length === 0 ? (
+            <div className="flex flex-col items-center justify-center h-full py-12 text-center">
+              <p className="text-muted-foreground mb-2">
+                No {type} habits yet.
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Click the + button to create your first {type} habit.
+              </p>
+            </div>
+          ) : (
+            <ScrollArea className="h-full" ref={scrollRef}>
+              <div className="min-w-max">
+                <table className="w-full border-collapse">
+                  <thead>
+                    <tr className="border-b">
+                      <th className="sticky left-0 z-20 bg-card p-3 text-left min-w-[200px]">
+                        <span className="text-sm font-medium text-muted-foreground">Habit</span>
+                      </th>
+                      {columns.map((col) => (
+                        <th
+                          key={col.key}
+                          className={`p-2 text-center min-w-[60px] ${
+                            col.isCurrent ? "bg-primary/10" : ""
+                          }`}
+                        >
+                          <div className="text-sm font-medium">{col.label}</div>
+                          <div className="text-xs text-muted-foreground">{col.subLabel}</div>
+                        </th>
+                      ))}
+                      <th className="sticky right-0 z-20 bg-card p-3 text-center min-w-[80px] border-l">
+                        <span className="text-sm font-medium text-muted-foreground">Grade</span>
+                      </th>
+                    </tr>
+                    <tr className="border-b bg-muted/30">
+                      <td className="sticky left-0 z-20 bg-muted/30 p-2 text-sm text-muted-foreground">
+                        Daily Grade
+                      </td>
+                      {columns.map((col) => {
+                        const stats = columnStats[col.key];
+                        const percentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
+                        return (
+                          <td
+                            key={col.key}
+                            className={`p-2 text-center ${col.isCurrent ? "bg-primary/10" : ""}`}
+                          >
+                            {stats?.total > 0 && (
+                              <GradeBadge percentage={percentage} />
+                            )}
+                          </td>
+                        );
+                      })}
+                      <td className="sticky right-0 z-20 bg-muted/30 p-2 border-l" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredHabits.map((habit) => {
+                      const category = categories.find((c) => c.id === habit.categoryId);
+                      const stats = habitStats[habit.id];
+                      const percentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
+
+                      return (
+                        <tr key={habit.id} className="border-b hover:bg-muted/30 group">
+                          <td className="sticky left-0 z-10 bg-card p-3 group-hover:bg-muted/30">
+                            <div className="flex items-center gap-3">
+                              {category && (
+                                <div
+                                  className="w-1 h-8 rounded-full"
+                                  style={{ backgroundColor: category.color }}
+                                />
+                              )}
+                              <span className="text-xl">{habit.emoji}</span>
+                              <div className="flex-1 min-w-0">
+                                <p className="font-medium truncate">{habit.title}</p>
+                                {category && (
+                                  <p className="text-xs text-muted-foreground">{category.name}</p>
+                                )}
+                              </div>
+                              <div className="flex items-center gap-1 invisible group-hover:visible">
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8"
+                                  onClick={() => handleEditHabit(habit)}
+                                  data-testid={`button-edit-habit-${habit.id}`}
+                                >
+                                  <Edit2 className="h-4 w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="icon"
+                                  className="h-8 w-8 text-destructive"
+                                  onClick={() => setDeletingHabit(habit)}
+                                  data-testid={`button-delete-habit-${habit.id}`}
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </Button>
+                              </div>
+                            </div>
+                          </td>
+                          {columns.map((col) => {
+                            const isCompleted = getCompletionStatus(habit.id, col.key);
+                            return (
+                              <td
+                                key={col.key}
+                                className={`p-2 text-center ${col.isCurrent ? "bg-primary/10" : ""}`}
+                              >
+                                <Checkbox
+                                  checked={isCompleted}
+                                  onCheckedChange={() => handleToggleCompletion(habit.id, col.key)}
+                                  className="mx-auto"
+                                  data-testid={`checkbox-${habit.id}-${col.key}`}
+                                />
+                              </td>
+                            );
+                          })}
+                          <td className="sticky right-0 z-10 bg-card p-3 text-center border-l group-hover:bg-muted/30">
+                            <GradeDisplay percentage={percentage} size="sm" showPercentage={false} />
+                            <span className="text-xs text-muted-foreground">{percentage}%</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+              <ScrollBar orientation="horizontal" />
+            </ScrollArea>
+          )}
+        </CardContent>
+      </Card>
+
+      <FloatingActionButton onClick={() => setIsHabitDialogOpen(true)} />
+
+      <HabitFormDialog
+        open={isHabitDialogOpen || !!editingHabit}
+        onOpenChange={(open) => {
+          if (!open) {
+            setIsHabitDialogOpen(false);
+            setEditingHabit(null);
+          }
+        }}
+        onSubmit={handleSubmitHabit}
+        categories={categories}
+        habit={editingHabit}
+        isLoading={createHabitMutation.isPending || updateHabitMutation.isPending}
+      />
+
+      <AlertDialog open={!!deletingHabit} onOpenChange={() => setDeletingHabit(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Habit</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete &quot;{deletingHabit?.title}&quot;? This action cannot be undone and all completion history will be lost.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deletingHabit && deleteHabitMutation.mutate(deletingHabit.id)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}

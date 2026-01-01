@@ -1,38 +1,160 @@
-import { type User, type InsertUser } from "@shared/schema";
-import { randomUUID } from "crypto";
-
-// modify the interface with any CRUD methods
-// you might need
+import {
+  habits,
+  categories,
+  habitCompletions,
+  type Habit,
+  type InsertHabit,
+  type Category,
+  type InsertCategory,
+  type HabitCompletion,
+  type InsertHabitCompletion,
+  type HabitWithCompletions,
+} from "@shared/schema";
+import { db } from "./db";
+import { eq, and } from "drizzle-orm";
 
 export interface IStorage {
-  getUser(id: string): Promise<User | undefined>;
-  getUserByUsername(username: string): Promise<User | undefined>;
-  createUser(user: InsertUser): Promise<User>;
+  // Habits
+  getHabitsByUser(userId: string): Promise<HabitWithCompletions[]>;
+  getHabit(id: string): Promise<Habit | undefined>;
+  createHabit(habit: InsertHabit): Promise<Habit>;
+  updateHabit(id: string, habit: Partial<InsertHabit>): Promise<Habit>;
+  deleteHabit(id: string): Promise<void>;
+
+  // Categories
+  getCategoriesByUser(userId: string): Promise<Category[]>;
+  getCategory(id: string): Promise<Category | undefined>;
+  createCategory(category: InsertCategory): Promise<Category>;
+  updateCategory(id: string, category: Partial<InsertCategory>): Promise<Category>;
+  deleteCategory(id: string): Promise<void>;
+
+  // Habit Completions
+  toggleCompletion(habitId: string, date: string, completed: boolean): Promise<HabitCompletion>;
+  getCompletionsByHabit(habitId: string): Promise<HabitCompletion[]>;
 }
 
-export class MemStorage implements IStorage {
-  private users: Map<string, User>;
+export class DatabaseStorage implements IStorage {
+  // Habits
+  async getHabitsByUser(userId: string): Promise<HabitWithCompletions[]> {
+    const userHabits = await db
+      .select()
+      .from(habits)
+      .where(eq(habits.userId, userId));
 
-  constructor() {
-    this.users = new Map();
+    const result: HabitWithCompletions[] = [];
+    
+    for (const habit of userHabits) {
+      const completions = await db
+        .select()
+        .from(habitCompletions)
+        .where(eq(habitCompletions.habitId, habit.id));
+      
+      const category = habit.categoryId
+        ? await db.select().from(categories).where(eq(categories.id, habit.categoryId)).then(r => r[0])
+        : null;
+
+      result.push({
+        ...habit,
+        category,
+        completions,
+      });
+    }
+
+    return result;
   }
 
-  async getUser(id: string): Promise<User | undefined> {
-    return this.users.get(id);
+  async getHabit(id: string): Promise<Habit | undefined> {
+    const [habit] = await db.select().from(habits).where(eq(habits.id, id));
+    return habit;
   }
 
-  async getUserByUsername(username: string): Promise<User | undefined> {
-    return Array.from(this.users.values()).find(
-      (user) => user.username === username,
-    );
+  async createHabit(habit: InsertHabit): Promise<Habit> {
+    const [newHabit] = await db.insert(habits).values(habit).returning();
+    return newHabit;
   }
 
-  async createUser(insertUser: InsertUser): Promise<User> {
-    const id = randomUUID();
-    const user: User = { ...insertUser, id };
-    this.users.set(id, user);
-    return user;
+  async updateHabit(id: string, habit: Partial<InsertHabit>): Promise<Habit> {
+    const [updated] = await db
+      .update(habits)
+      .set(habit)
+      .where(eq(habits.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteHabit(id: string): Promise<void> {
+    // Delete completions first
+    await db.delete(habitCompletions).where(eq(habitCompletions.habitId, id));
+    // Delete the habit
+    await db.delete(habits).where(eq(habits.id, id));
+  }
+
+  // Categories
+  async getCategoriesByUser(userId: string): Promise<Category[]> {
+    return db.select().from(categories).where(eq(categories.userId, userId));
+  }
+
+  async getCategory(id: string): Promise<Category | undefined> {
+    const [category] = await db.select().from(categories).where(eq(categories.id, id));
+    return category;
+  }
+
+  async createCategory(category: InsertCategory): Promise<Category> {
+    const [newCategory] = await db.insert(categories).values(category).returning();
+    return newCategory;
+  }
+
+  async updateCategory(id: string, category: Partial<InsertCategory>): Promise<Category> {
+    const [updated] = await db
+      .update(categories)
+      .set(category)
+      .where(eq(categories.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteCategory(id: string): Promise<void> {
+    // Update habits to remove category reference
+    await db
+      .update(habits)
+      .set({ categoryId: null })
+      .where(eq(habits.categoryId, id));
+    // Delete the category
+    await db.delete(categories).where(eq(categories.id, id));
+  }
+
+  // Habit Completions
+  async toggleCompletion(habitId: string, date: string, completed: boolean): Promise<HabitCompletion> {
+    // Check if completion exists
+    const [existing] = await db
+      .select()
+      .from(habitCompletions)
+      .where(and(eq(habitCompletions.habitId, habitId), eq(habitCompletions.date, date)));
+
+    if (existing) {
+      // Update existing
+      const [updated] = await db
+        .update(habitCompletions)
+        .set({ completed })
+        .where(eq(habitCompletions.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      // Create new
+      const [newCompletion] = await db
+        .insert(habitCompletions)
+        .values({ habitId, date, completed })
+        .returning();
+      return newCompletion;
+    }
+  }
+
+  async getCompletionsByHabit(habitId: string): Promise<HabitCompletion[]> {
+    return db
+      .select()
+      .from(habitCompletions)
+      .where(eq(habitCompletions.habitId, habitId));
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();

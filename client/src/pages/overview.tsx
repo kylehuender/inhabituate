@@ -1,0 +1,198 @@
+import { useState, useMemo } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { GradeDisplay } from "@/components/grade-display";
+import { FloatingActionButton } from "@/components/floating-action-button";
+import { HabitFormDialog } from "@/components/habit-form-dialog";
+import { queryClient, apiRequest } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
+import { formatDateKey, calculatePercentage } from "@/lib/gradeUtils";
+import { CheckCircle2 } from "lucide-react";
+import type { HabitWithCompletions, Category } from "@shared/schema";
+
+export default function OverviewPage() {
+  const { toast } = useToast();
+  const [isHabitDialogOpen, setIsHabitDialogOpen] = useState(false);
+  const today = new Date();
+  const todayKey = formatDateKey(today);
+
+  const { data: habits, isLoading: habitsLoading } = useQuery<HabitWithCompletions[]>({
+    queryKey: ["/api/habits"],
+  });
+
+  const { data: categories = [] } = useQuery<Category[]>({
+    queryKey: ["/api/categories"],
+  });
+
+  const { data: overallStats } = useQuery<{ percentage: number; totalCompleted: number; totalHabits: number }>({
+    queryKey: ["/api/stats/overall"],
+  });
+
+  const toggleCompletionMutation = useMutation({
+    mutationFn: async ({ habitId, date, completed }: { habitId: string; date: string; completed: boolean }) => {
+      return apiRequest("POST", "/api/completions", { habitId, date, completed });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update habit", variant: "destructive" });
+    },
+  });
+
+  const createHabitMutation = useMutation({
+    mutationFn: async (data: { title: string; emoji: string; type: string; categoryId: string | null }) => {
+      return apiRequest("POST", "/api/habits", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      toast({ title: "Success", description: "Habit created successfully" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to create habit", variant: "destructive" });
+    },
+  });
+
+  // Get today's daily habits with their completion status
+  const todaysHabits = useMemo(() => {
+    if (!habits) return [];
+    
+    return habits
+      .filter((h) => h.type === "daily")
+      .map((habit) => {
+        const completion = habit.completions.find((c) => c.date === todayKey);
+        return {
+          ...habit,
+          isCompleted: completion?.completed ?? false,
+        };
+      });
+  }, [habits, todayKey]);
+
+  const uncompletedHabits = todaysHabits.filter((h) => !h.isCompleted);
+  const completedCount = todaysHabits.filter((h) => h.isCompleted).length;
+  const todayPercentage = calculatePercentage(completedCount, todaysHabits.length);
+  const allCompleted = uncompletedHabits.length === 0 && todaysHabits.length > 0;
+
+  const handleToggleCompletion = (habitId: string, currentlyCompleted: boolean) => {
+    toggleCompletionMutation.mutate({
+      habitId,
+      date: todayKey,
+      completed: !currentlyCompleted,
+    });
+  };
+
+  const formatTodayDate = () => {
+    return today.toLocaleDateString("en-US", {
+      weekday: "long",
+      year: "numeric",
+      month: "long",
+      day: "numeric",
+    });
+  };
+
+  return (
+    <div className="max-w-4xl mx-auto px-6 py-8">
+      <Card className="mb-8">
+        <CardContent className="p-8">
+          <div className="flex flex-col items-center">
+            <p className="text-sm text-muted-foreground mb-4">Overall Habit Grade</p>
+            <GradeDisplay 
+              percentage={overallStats?.percentage ?? 0} 
+              size="xl" 
+            />
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="mb-6">
+        <h2 className="text-lg font-semibold" data-testid="text-today-date">{formatTodayDate()}</h2>
+        <p className="text-sm text-muted-foreground">
+          {todaysHabits.length > 0 
+            ? `${completedCount} of ${todaysHabits.length} habits completed (${todayPercentage}%)`
+            : "No daily habits yet. Create one to get started!"}
+        </p>
+      </div>
+
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-base">Today&apos;s Habits</CardTitle>
+        </CardHeader>
+        <CardContent>
+          {habitsLoading ? (
+            <div className="space-y-4">
+              {[1, 2, 3].map((i) => (
+                <div key={i} className="flex items-center gap-4">
+                  <Skeleton className="h-5 w-5 rounded" />
+                  <Skeleton className="h-8 w-8 rounded-full" />
+                  <Skeleton className="h-4 flex-1" />
+                </div>
+              ))}
+            </div>
+          ) : allCompleted ? (
+            <div className="flex flex-col items-center py-12 text-center">
+              <CheckCircle2 className="h-16 w-16 text-emerald-500 mb-4" />
+              <h3 className="text-lg font-medium mb-2" data-testid="text-congrats">
+                Congratulations!
+              </h3>
+              <p className="text-muted-foreground">
+                You&apos;ve completed all of your habits today.
+              </p>
+            </div>
+          ) : todaysHabits.length === 0 ? (
+            <div className="flex flex-col items-center py-12 text-center">
+              <p className="text-muted-foreground mb-4">
+                No daily habits yet. Create your first habit to get started!
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {uncompletedHabits.map((habit) => {
+                const category = categories.find((c) => c.id === habit.categoryId);
+                return (
+                  <div
+                    key={habit.id}
+                    className="flex items-center gap-4 p-3 rounded-lg hover-elevate"
+                    data-testid={`habit-item-${habit.id}`}
+                  >
+                    <Checkbox
+                      checked={habit.isCompleted}
+                      onCheckedChange={() => handleToggleCompletion(habit.id, habit.isCompleted)}
+                      data-testid={`checkbox-habit-${habit.id}`}
+                    />
+                    <span className="text-2xl">{habit.emoji}</span>
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium truncate">{habit.title}</p>
+                      {category && (
+                        <div className="flex items-center gap-1 mt-0.5">
+                          <div
+                            className="w-2 h-2 rounded-full"
+                            style={{ backgroundColor: category.color }}
+                          />
+                          <span className="text-xs text-muted-foreground">{category.name}</span>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      <FloatingActionButton onClick={() => setIsHabitDialogOpen(true)} />
+      
+      <HabitFormDialog
+        open={isHabitDialogOpen}
+        onOpenChange={setIsHabitDialogOpen}
+        onSubmit={(data) => createHabitMutation.mutate(data)}
+        categories={categories}
+        isLoading={createHabitMutation.isPending}
+      />
+    </div>
+  );
+}
