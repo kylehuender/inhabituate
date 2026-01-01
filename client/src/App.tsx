@@ -1,4 +1,4 @@
-import { useState, createContext, useContext } from "react";
+import { useState } from "react";
 import { Switch, Route, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
@@ -21,9 +21,6 @@ import OverviewPage from "@/pages/overview";
 import HabitGridPage from "@/pages/habit-grid";
 import SettingsPage from "@/pages/settings";
 import type { Category } from "@shared/schema";
-
-const FABContext = createContext<{ openHabitDialog: () => void } | null>(null);
-export const useFAB = () => useContext(FABContext);
 
 function AuthenticatedLayout() {
   const { data: overallStats } = useQuery<{ percentage: number }>({
