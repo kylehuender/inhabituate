@@ -1,0 +1,41 @@
+’d like to create a habit tracking app that is built around performance ratings or grades. The goal is to create a comprehensive application that a user can use to track their habits and maintain a strong grade.
+
+The MVP of the application has 3 separate habit tracking sections:  - Daily Habits - tracked each day of the year, 365 days out of the year
+- Weekly Habits - tracked each week of the year, 52 weeks out of the year
+- Monthly habits - tracked each month of the year, 12 months out of the year
+
+Each section will include a list of all habits created with a series of checkboxes next to them. One checkbox per each day, week, or month depending on the section. For each day, the user will check off each habit that they do - the more the better. For each day a percentage is calculated based on the percentage of habits that are checked that day. Additionally based on the percentage for that day, each day is assigned a grade that follows the following scale:
+ ≥ 97% = A+
+> 93% = A
+> 90% A-
+> 87% B+
+> 83% B
+> 80% B-
+> 77% C+
+> 73% C
+> 70% C-
+> 67% D+
+> 63% D
+> 60% D-
+< 60% F
+
+For example, 8 out of 18 habits for the day is 44%, which is an F. 17 out of 18 habits for the day is a 94% which is an A.
+
+Additionally, a grade and rating will be associated with the habit itself too. For each day, week, or month that passes, the user will check off each day for the habit. If 3 days in the year have happened and the user has completed the habit “No Alcohol” all three days that is a perfect rating of 100%, which is an A+.
+
+For each of the three sections the user should be able to create, update, and delete any habit. When creating the habit, the user will set an emoji for that habit, give it a title, and select if it’s daily, weekly, or monthly. They can also select a category for that habit, which are created in a separate section of the application and have an associated color with it which is subtly shown alongside the habit. When editing a habit, the dialogue should populate with all of the habits information. When deleting, the application should warn the user that deleting is irreversible and ask if they are sure.
+
+Overall, the application rolls up to a comprehensive “habit grade” which is the average value and grade across ALL habits and ALL days, weeks, and months.
+
+The application should be laid out as such:
+
+Sections:
+1. Overview - This page includes at the top, the overall habit percentage and grade. Below that is should list the current date, and display the list of habits for that day. The user can check off the habits on this page from this dialogue and as they do, they disappear from the overview page until they are completely gone, at which it says “Congratulations! You’ve completed all of your habits today.”
+2. Daily Habits - This displays a grid of all daily habits in rows, and each date as a column, focused on the current date. In each cell, the user can check off the habits as they do them. At the top of the grid, just below the date, the chart should show the current daily percentage and grade. On the far right of the grid, there will be the current percentage and grade for each habit.
+3. Weekly Habits - Same as daily habits except for the weekly habits.
+4. Monthly Habits - Same as daily habits except for the monthly habits.
+5. Settings - This page includes, user settings and information, password settings, multi-factor-authentication, etc. It also includes a section for creating task categories that I mentioned above. In the future, the settings section will also include notification settings, which will be added in a future version of the application.
+
+Throughout the application, except on the settings page. There should be (+) button in the bottom right hand corner that allows someone to create a habit.
+
+The entire application should be behind a user portal, where anyone can create an account via email and password and they can also login to their account via their email and password.
