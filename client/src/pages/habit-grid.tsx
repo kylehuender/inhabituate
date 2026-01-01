@@ -107,7 +107,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     if (type === "daily") {
       for (let i = 0; i < visibleCount; i++) {
         const date = new Date(today);
-        date.setDate(date.getDate() - offset + i - Math.floor(visibleCount / 2));
+        date.setDate(date.getDate() - offset + i - 1);
         const key = formatDateKey(date);
         const isCurrent = key === todayKey;
         const isPast = key < todayKey;
@@ -121,7 +121,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
       }
     } else if (type === "weekly") {
       for (let i = 0; i < visibleCount; i++) {
-        const weekOffset = -offset + i - Math.floor(visibleCount / 2);
+        const weekOffset = -offset + i - 1;
         const weekDate = new Date(today);
         weekDate.setDate(weekDate.getDate() + weekOffset * 7);
         const weekNum = getWeekNumber(weekDate);
@@ -138,7 +138,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
       }
     } else {
       for (let i = 0; i < visibleCount; i++) {
-        const monthOffset = -offset + i - Math.floor(visibleCount / 2);
+        const monthOffset = -offset + i - 1;
         const monthDate = new Date(currentYear, today.getMonth() + monthOffset, 1);
         const key = `${monthDate.getFullYear()}-${(monthDate.getMonth() + 1).toString().padStart(2, "0")}`;
         const isCurrent = key === currentMonthKey;
@@ -319,7 +319,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                 <table className="w-full border-collapse">
                   <thead>
                     <tr className="border-b">
-                      <th className="sticky left-0 z-20 bg-card p-3 text-left min-w-[200px]">
+                      <th className="sticky left-0 z-20 bg-card p-3 text-left min-w-[120px] max-w-[200px]">
                         <span className="text-sm font-medium text-muted-foreground">Habit</span>
                       </th>
                       {columns.map((col) => (
@@ -338,8 +338,8 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                       </th>
                     </tr>
                     <tr className="border-b bg-muted/30">
-                      <td className="sticky left-0 z-20 bg-muted/30 p-2 text-sm text-muted-foreground">
-                        Daily Grade
+                      <td className="sticky left-0 z-20 bg-muted/30 p-2 text-sm text-muted-foreground min-w-[120px] max-w-[200px]">
+                        <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
                       </td>
                       {columns.map((col) => {
                         const stats = columnStats[col.key];
@@ -366,26 +366,25 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
 
                       return (
                         <tr key={habit.id} className="border-b hover:bg-muted/30 group">
-                          <td className="sticky left-0 z-10 bg-card p-3 group-hover:bg-muted/30">
-                            <div className="flex items-center gap-3">
+                          <td className="sticky left-0 z-10 bg-card p-2 group-hover:bg-muted/30 min-w-[120px] max-w-[200px]">
+                            <div className="flex items-center gap-2">
                               {category && (
                                 <div
-                                  className="w-1 h-8 rounded-full"
+                                  className="w-1 h-8 rounded-full flex-shrink-0"
                                   style={{ backgroundColor: category.color }}
                                 />
                               )}
-                              <span className="text-xl">{habit.emoji}</span>
-                              <div className="flex-1 min-w-0">
-                                <p className="font-medium truncate">{habit.title}</p>
+                              <span className="text-lg flex-shrink-0">{habit.emoji}</span>
+                              <div className="flex-1 min-w-0 overflow-hidden">
+                                <p className="font-medium truncate text-sm">{habit.title}</p>
                                 {category && (
-                                  <p className="text-xs text-muted-foreground">{category.name}</p>
+                                  <p className="text-xs text-muted-foreground truncate">{category.name}</p>
                                 )}
                               </div>
-                              <div className="flex items-center gap-1 invisible group-hover:visible">
+                              <div className="flex items-center gap-1 invisible group-hover:visible flex-shrink-0">
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className="h-8 w-8"
                                   onClick={() => handleEditHabit(habit)}
                                   data-testid={`button-edit-habit-${habit.id}`}
                                 >
@@ -394,7 +393,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className="h-8 w-8 text-destructive"
+                                  className="text-destructive"
                                   onClick={() => setDeletingHabit(habit)}
                                   data-testid={`button-delete-habit-${habit.id}`}
                                 >
