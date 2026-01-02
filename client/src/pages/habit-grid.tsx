@@ -519,7 +519,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           key={col.key}
                           className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${
                             col.isCurrent ? "bg-primary/10" : ""
-                          }`}
+                          } ${col.isPast ? "opacity-50" : ""}`}
                         >
                           <div className="text-muted-foreground font-bold text-[14px]">{col.label}</div>
                           <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
@@ -540,7 +540,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                         return (
                           <td
                             key={col.key}
-                            className={`p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""}`}
+                            className={`p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
                           >
                             {stats?.total > 0 && (
                               <div className="flex flex-col items-center gap-0.5">
@@ -643,7 +643,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                             return (
                               <td
                                 key={col.key}
-                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card cursor-pointer ${col.isCurrent ? "bg-primary/10" : ""}`}
+                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card cursor-pointer ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
                                 onClick={() => handleToggleCompletion(habit.id, col.key)}
                               >
                                 <Checkbox
