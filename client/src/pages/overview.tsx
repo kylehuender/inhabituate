@@ -362,6 +362,15 @@ export default function OverviewPage() {
             </CardContent>
           </Card>
 
+          <div className="mt-4 flex justify-center">
+            <Button variant="ghost" asChild data-testid="link-view-all-habits">
+              <Link href="/daily" className="flex items-center gap-2">
+                View all habits...
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </div>
+
           {availableTemplates.length > 0 && (
             <Card className="mt-6">
               <CardHeader>
@@ -394,15 +403,6 @@ export default function OverviewPage() {
               </CardContent>
             </Card>
           )}
-
-          <div className="mt-4 flex justify-center">
-            <Button variant="ghost" asChild data-testid="link-view-all-habits">
-              <Link href="/daily" className="flex items-center gap-2">
-                View all habits...
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </Button>
-          </div>
         </>
       ) : (
         <Card>
