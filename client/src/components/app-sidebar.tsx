@@ -15,6 +15,7 @@ import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
 import { CircularGradeChart } from "@/components/circular-grade-chart";
+import inhabitLogo from "@assets/InHabit_Logo_1767380616146.png";
 
 const menuItems = [
   { title: "Overview", url: "/", icon: Home },
@@ -36,7 +37,7 @@ export function AppSidebar({ overallPercentage = 0 }: AppSidebarProps) {
     <Sidebar>
       <SidebarHeader className="p-4 border-b border-sidebar-border">
         <div className="flex flex-col items-center gap-2">
-          <h1 className="text-[24px] font-black">InHabit</h1>
+          <img src={inhabitLogo} alt="InHabit" className="h-8 object-contain" />
           <p className="text-sm text-muted-foreground">Overall Habit Grade</p>
           <CircularGradeChart percentage={overallPercentage} size={180} />
         </div>
