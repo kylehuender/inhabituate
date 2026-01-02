@@ -109,7 +109,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     },
   });
 
-  // Generate date columns based on type - bounded by selected year
+  // Generate date columns based on type - bounded by selected year (Jan 1 - Dec 31)
   const columns = useMemo(() => {
     const cols: { key: string; label: string; subLabel: string; isCurrent: boolean; isPast: boolean }[] = [];
     const visibleCount = type === "daily" ? 14 : type === "weekly" ? 12 : 12;
@@ -117,25 +117,41 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
     const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
     
-    // Calculate reference point for selected year
-    // For current year, use today. For past years, use Dec 31. For future years, use Jan 1.
-    const yearRefDate = isCurrentYear 
-      ? today 
-      : selectedYear < currentYear 
-        ? new Date(selectedYear, 11, 31) 
-        : new Date(selectedYear, 0, 1);
+    // Year boundaries
+    const yearStart = new Date(selectedYear, 0, 1);
+    const yearEnd = new Date(selectedYear, 11, 31);
 
     if (type === "daily") {
+      // For current year: center around today with offset
+      // For past year: show from Dec 31 going backwards
+      // For future year: show from Jan 1 going forwards
+      let baseDate: Date;
+      if (isCurrentYear) {
+        baseDate = new Date(today);
+        baseDate.setDate(baseDate.getDate() - offset);
+      } else if (selectedYear < currentYear) {
+        baseDate = new Date(yearEnd);
+        baseDate.setDate(baseDate.getDate() - offset);
+      } else {
+        baseDate = new Date(yearStart);
+        baseDate.setDate(baseDate.getDate() + offset);
+      }
+      
+      // Clamp base date to year boundaries
+      if (baseDate < yearStart) baseDate = new Date(yearStart);
+      if (baseDate > yearEnd) baseDate = new Date(yearEnd);
+      
+      // Generate columns from baseDate
       for (let i = 0; i < visibleCount; i++) {
-        const date = new Date(yearRefDate);
-        date.setDate(date.getDate() - offset + i - 1);
+        const date = new Date(baseDate);
+        date.setDate(date.getDate() + i - Math.floor(visibleCount / 2));
         
-        // Skip if outside selected year
+        // Only include if within selected year
         if (date.getFullYear() !== selectedYear) continue;
         
         const key = formatDateKey(date);
         const isCurrent = key === todayKey && isCurrentYear;
-        const isPast = isCurrentYear ? key < todayKey : true;
+        const isPast = isCurrentYear ? key < todayKey : selectedYear < currentYear;
         cols.push({
           key,
           label: date.getDate().toString(),
@@ -145,18 +161,28 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
         });
       }
     } else if (type === "weekly") {
+      // Calculate reference week number
+      let refWeek: number;
+      if (isCurrentYear) {
+        refWeek = getWeekNumber(today) - offset;
+      } else if (selectedYear < currentYear) {
+        refWeek = 52 - offset;
+      } else {
+        refWeek = 1 + offset;
+      }
+      
+      // Clamp to 1-52
+      refWeek = Math.max(1, Math.min(52, refWeek));
+      
+      // Generate weeks centered around reference
       for (let i = 0; i < visibleCount; i++) {
-        const weekOffset = -offset + i - 1;
-        const weekDate = new Date(yearRefDate);
-        weekDate.setDate(weekDate.getDate() + weekOffset * 7);
+        const weekNum = refWeek + i - Math.floor(visibleCount / 2);
         
-        // Skip if outside selected year
-        if (weekDate.getFullYear() !== selectedYear) continue;
+        if (weekNum < 1 || weekNum > 52) continue;
         
-        const weekNum = getWeekNumber(weekDate);
         const key = `${selectedYear}-W${weekNum.toString().padStart(2, "0")}`;
         const isCurrent = key === currentWeekKey && isCurrentYear;
-        const isPast = isCurrentYear ? key < currentWeekKey : true;
+        const isPast = isCurrentYear ? key < currentWeekKey : selectedYear < currentYear;
         cols.push({
           key,
           label: `W${weekNum}`,
@@ -166,20 +192,30 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
         });
       }
     } else {
+      // Monthly: 12 months in a year, show them all or centered around reference
+      let refMonth: number;
+      if (isCurrentYear) {
+        refMonth = today.getMonth() - offset;
+      } else if (selectedYear < currentYear) {
+        refMonth = 11 - offset;
+      } else {
+        refMonth = 0 + offset;
+      }
+      
+      // Clamp to 0-11
+      refMonth = Math.max(0, Math.min(11, refMonth));
+      
       for (let i = 0; i < visibleCount; i++) {
-        const monthOffset = -offset + i - 1;
-        const refMonth = isCurrentYear ? today.getMonth() : (selectedYear < currentYear ? 11 : 0);
-        const monthDate = new Date(selectedYear, refMonth + monthOffset, 1);
+        const month = refMonth + i - Math.floor(visibleCount / 2);
         
-        // Skip if outside selected year
-        if (monthDate.getFullYear() !== selectedYear) continue;
+        if (month < 0 || month > 11) continue;
         
-        const key = `${selectedYear}-${(monthDate.getMonth() + 1).toString().padStart(2, "0")}`;
+        const key = `${selectedYear}-${(month + 1).toString().padStart(2, "0")}`;
         const isCurrent = key === currentMonthKey && isCurrentYear;
-        const isPast = isCurrentYear ? key < currentMonthKey : true;
+        const isPast = isCurrentYear ? key < currentMonthKey : selectedYear < currentYear;
         cols.push({
           key,
-          label: getMonthName(monthDate.getMonth()),
+          label: getMonthName(month),
           subLabel: selectedYear.toString(),
           isCurrent,
           isPast,
@@ -222,9 +258,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
 
   // Helper to check if a column date is in the past or current (not future) - within selected year
   const isDateKeyPastOrCurrent = (dateKey: string): boolean => {
-    // For past years, all dates are past
+    // For past years, all dates are "past" (completed tracking period)
     if (selectedYear < currentYear) return true;
-    // For future years, no dates are past
+    // For future years, all dates are "future" (no tracking yet, but grid shows for planning)
     if (selectedYear > currentYear) return false;
     
     // Current year - compare with today
@@ -243,6 +279,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   const isInSelectedYear = (dateKey: string): boolean => {
     return dateKey.startsWith(`${selectedYear}`);
   };
+
+  // Check if the selected year is in the future (for showing empty planning grid)
+  const isFutureYear = selectedYear > currentYear;
 
   // Helper to check if a column date is on or after habit creation
   const isDateKeyAfterCreation = (dateKey: string, createdAt: string): boolean => {

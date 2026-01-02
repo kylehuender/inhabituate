@@ -12,7 +12,7 @@ export function YearProvider({ children }: { children: React.ReactNode }) {
   const currentYear = new Date().getFullYear();
   const [selectedYear, setSelectedYear] = useState(currentYear);
   
-  const availableYears = [currentYear - 2, currentYear - 1, currentYear, currentYear + 1];
+  const availableYears = [currentYear - 2, currentYear - 1, currentYear, currentYear + 1, currentYear + 2];
 
   return (
     <YearContext.Provider value={{ selectedYear, setSelectedYear, availableYears }}>
