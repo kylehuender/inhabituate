@@ -466,15 +466,15 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
             >
               <div className="min-w-max relative">
                 <table className="w-full border-collapse">
-                  <thead className="bg-card relative z-[100]">
+                  <thead className="bg-card" style={{ position: 'sticky', top: 0, zIndex: 100 }}>
                     <tr ref={headerRowRef} className="border-b bg-card">
-                      <th className="sticky left-0 top-0 z-[60] bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <th className="sticky left-0 z-[60] bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Habit</span>
                       </th>
                       {columns.map((col) => (
                         <th
                           key={col.key}
-                          className={`sticky top-0 z-[50] p-1 text-center w-[36px] md:w-[40px] bg-card ${
+                          className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${
                             col.isCurrent ? "bg-primary/10" : ""
                           }`}
                         >
@@ -482,12 +482,12 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
                         </th>
                       ))}
-                      <th className="sticky right-0 top-0 z-[60] bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <th className="sticky right-0 z-[60] bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Grade</span>
                       </th>
                     </tr>
                     <tr className="border-b bg-muted dark:bg-muted">
-                      <td className="sticky left-0 z-[60] bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]" style={{ top: `${headerHeight}px` }}>
+                      <td className="sticky left-0 z-[60] bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
                       </td>
                       {columns.map((col) => {
@@ -497,8 +497,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                         return (
                           <td
                             key={col.key}
-                            className={`sticky z-[50] p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""}`}
-                            style={{ top: `${headerHeight}px` }}
+                            className={`p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""}`}
                           >
                             {stats?.total > 0 && (
                               <GradeBadge percentage={percentage} />
@@ -506,7 +505,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           </td>
                         );
                       })}
-                      <td className="sticky right-0 z-[60] bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" style={{ top: `${headerHeight}px` }} />
+                      <td className="sticky right-0 z-[60] bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" />
                     </tr>
                   </thead>
                   <tbody className="relative z-[10]">
