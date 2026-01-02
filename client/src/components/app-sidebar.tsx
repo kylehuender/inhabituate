@@ -37,6 +37,7 @@ export function AppSidebar({ overallPercentage = 0 }: AppSidebarProps) {
       <SidebarHeader className="p-4 border-b border-sidebar-border">
         <div className="flex flex-col items-center gap-2">
           <h1 className="text-xl font-bold">Habit Tracker</h1>
+          <p className="text-sm text-muted-foreground">Overall Habit Grade</p>
           <CircularGradeChart percentage={overallPercentage} size={180} />
         </div>
       </SidebarHeader>
