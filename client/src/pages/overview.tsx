@@ -24,23 +24,81 @@ interface HabitTemplate {
 }
 
 const habitTemplates: HabitTemplate[] = [
+  // Daily habits - Health & Wellness
   { title: "Drink 8 glasses of water", emoji: "💧", type: "daily" },
   { title: "Exercise for 30 minutes", emoji: "🏃", type: "daily" },
-  { title: "Read for 20 minutes", emoji: "📖", type: "daily" },
-  { title: "Meditate for 10 minutes", emoji: "🧘", type: "daily" },
-  { title: "Write in journal", emoji: "📝", type: "daily" },
+  { title: "Take a morning walk", emoji: "🚶", type: "daily" },
+  { title: "Do 10 pushups", emoji: "💪", type: "daily" },
+  { title: "Stretch for 10 minutes", emoji: "🤸", type: "daily" },
   { title: "Get 8 hours of sleep", emoji: "😴", type: "daily" },
   { title: "Take vitamins", emoji: "💊", type: "daily" },
-  { title: "No social media", emoji: "📵", type: "daily" },
+  { title: "Eat a healthy breakfast", emoji: "🥣", type: "daily" },
+  { title: "No junk food", emoji: "🚫", type: "daily" },
+  { title: "Floss teeth", emoji: "🦷", type: "daily" },
+  // Daily habits - Mindfulness & Personal Growth
+  { title: "Meditate for 10 minutes", emoji: "🧘", type: "daily" },
+  { title: "Write in journal", emoji: "📝", type: "daily" },
   { title: "Practice gratitude", emoji: "🙏", type: "daily" },
+  { title: "Read for 20 minutes", emoji: "📖", type: "daily" },
   { title: "Learn something new", emoji: "🎓", type: "daily" },
+  { title: "No social media", emoji: "📵", type: "daily" },
+  { title: "Practice deep breathing", emoji: "🌬️", type: "daily" },
+  { title: "Positive affirmations", emoji: "✨", type: "daily" },
+  { title: "Review daily goals", emoji: "📋", type: "daily" },
+  { title: "No complaining", emoji: "🤐", type: "daily" },
+  // Daily habits - Productivity
+  { title: "Wake up early", emoji: "⏰", type: "daily" },
+  { title: "Make the bed", emoji: "🛏️", type: "daily" },
+  { title: "Plan tomorrow", emoji: "📅", type: "daily" },
+  { title: "Inbox zero", emoji: "📧", type: "daily" },
+  { title: "No procrastination", emoji: "⚡", type: "daily" },
+  { title: "Practice a skill", emoji: "🎯", type: "daily" },
+  { title: "Study for 1 hour", emoji: "📚", type: "daily" },
+  { title: "Work on side project", emoji: "💻", type: "daily" },
+  { title: "Limit screen time", emoji: "📱", type: "daily" },
+  { title: "Take breaks", emoji: "☕", type: "daily" },
+  // Daily habits - Social & Creativity
+  { title: "Connect with someone", emoji: "👋", type: "daily" },
+  { title: "Random act of kindness", emoji: "💝", type: "daily" },
+  { title: "Practice a hobby", emoji: "🎨", type: "daily" },
+  { title: "Listen to a podcast", emoji: "🎧", type: "daily" },
+  { title: "Write 500 words", emoji: "✍️", type: "daily" },
+  { title: "Take a photo", emoji: "📸", type: "daily" },
+  { title: "Play an instrument", emoji: "🎸", type: "daily" },
+  { title: "Cook a meal", emoji: "🍳", type: "daily" },
+  { title: "No TV", emoji: "📺", type: "daily" },
+  { title: "Spend time outdoors", emoji: "🌳", type: "daily" },
+  // Weekly habits
   { title: "Call a friend or family", emoji: "📞", type: "weekly" },
   { title: "Meal prep for the week", emoji: "🥗", type: "weekly" },
   { title: "Deep clean one room", emoji: "🧹", type: "weekly" },
   { title: "Review weekly goals", emoji: "🎯", type: "weekly" },
+  { title: "Go for a long walk", emoji: "🥾", type: "weekly" },
+  { title: "Try something new", emoji: "🆕", type: "weekly" },
+  { title: "Digital detox day", emoji: "🔌", type: "weekly" },
+  { title: "Review finances", emoji: "💰", type: "weekly" },
+  { title: "Batch cook meals", emoji: "🍲", type: "weekly" },
+  { title: "Organize workspace", emoji: "🗂️", type: "weekly" },
+  // Monthly habits
   { title: "Read a book", emoji: "📚", type: "monthly" },
   { title: "Try a new recipe", emoji: "👨‍🍳", type: "monthly" },
+  { title: "Visit somewhere new", emoji: "🗺️", type: "monthly" },
+  { title: "Donate or declutter", emoji: "📦", type: "monthly" },
+  { title: "Learn a new skill", emoji: "🧠", type: "monthly" },
+  { title: "Self-care day", emoji: "🧖", type: "monthly" },
+  { title: "Review monthly goals", emoji: "📊", type: "monthly" },
+  { title: "Connect with old friend", emoji: "🤝", type: "monthly" },
 ];
+
+// Shuffle array using Fisher-Yates algorithm
+function shuffleArray<T>(array: T[]): T[] {
+  const shuffled = [...array];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
+  return shuffled;
+}
 
 const motivationalHeadlines = [
   (name: string) => `You've got this, ${name}!`,
@@ -198,12 +256,15 @@ export default function OverviewPage() {
     });
   };
 
+  // Shuffle templates once on component mount
+  const [shuffledTemplates] = useState(() => shuffleArray(habitTemplates));
+
   // Filter out templates that already exist as habits (by title match)
   const availableTemplates = useMemo(() => {
-    if (!habits) return habitTemplates;
+    if (!habits) return shuffledTemplates;
     const existingTitles = new Set(habits.map((h) => h.title.toLowerCase()));
-    return habitTemplates.filter((t) => !existingTitles.has(t.title.toLowerCase()));
-  }, [habits]);
+    return shuffledTemplates.filter((t) => !existingTitles.has(t.title.toLowerCase()));
+  }, [habits, shuffledTemplates]);
 
   return (
     <div className="h-full overflow-auto">
