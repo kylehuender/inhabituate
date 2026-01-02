@@ -26,6 +26,7 @@ export const users = pgTable("users", {
   authProvider: varchar("auth_provider").default("replit"),
   curveEnabled: boolean("curve_enabled").default(false),
   curveValue: integer("curve_value").default(0),
+  hasCompletedOnboarding: boolean("has_completed_onboarding").default(false),
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });

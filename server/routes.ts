@@ -135,7 +135,7 @@ export async function registerRoutes(
   app.patch("/api/auth/profile", isAuthenticated, async (req: any, res) => {
     try {
       const userId = await getUserId(req);
-      const { firstName, lastName, timezone, profileImageUrl, curveEnabled, curveValue } = req.body;
+      const { firstName, lastName, timezone, profileImageUrl, curveEnabled, curveValue, hasCompletedOnboarding } = req.body;
       
       const updateData: any = {};
       if (firstName !== undefined) updateData.firstName = firstName;
@@ -144,6 +144,7 @@ export async function registerRoutes(
       if (profileImageUrl !== undefined) updateData.profileImageUrl = profileImageUrl;
       if (curveEnabled !== undefined) updateData.curveEnabled = curveEnabled;
       if (curveValue !== undefined) updateData.curveValue = curveValue;
+      if (hasCompletedOnboarding !== undefined) updateData.hasCompletedOnboarding = hasCompletedOnboarding;
 
       if (Object.keys(updateData).length === 0) {
         return res.status(400).json({ message: "No fields to update" });
