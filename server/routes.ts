@@ -437,25 +437,63 @@ export async function registerRoutes(
         }
       };
 
-      let totalCompleted = 0;
-      let totalPossible = 0;
+      // Filter to only daily habits
+      const dailyHabits = habits.filter(h => h.type === "daily");
+      
+      if (dailyHabits.length === 0) {
+        return res.json({ percentage: 0, totalCompleted: 0, totalHabits: habits.length });
+      }
 
-      habits.forEach((habit) => {
-        const createdAt = habit.createdAt || todayStr;
-        const expectedPeriods = calculateYearPeriods(createdAt, habit.type);
+      // Build a map of daily percentages for each day that has occurred
+      const dailyPercentages: Map<string, { completed: number; total: number }> = new Map();
+      
+      // Get all dates from year start to effective end date
+      const startDate = new Date(`${selectedYear}-01-01`);
+      const endDate = new Date(effectiveEndDate);
+      
+      for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+        const dateKey = d.toISOString().split('T')[0];
         
-        if (expectedPeriods > 0) {
-          // Count completions within the selected year
-          const validCompletions = habit.completions.filter((c) => {
-            return c.completed && isInSelectedYear(c.date);
-          });
+        // Count how many daily habits existed on this day and how many were completed
+        let completedCount = 0;
+        let totalCount = 0;
+        
+        dailyHabits.forEach((habit) => {
+          const createdAt = habit.createdAt || todayStr;
+          const habitCreatedDate = new Date(createdAt);
           
-          totalCompleted += validCompletions.length;
-          totalPossible += expectedPeriods;
+          // Only count this habit if it existed on this day
+          if (habitCreatedDate <= d) {
+            totalCount++;
+            // Check if this habit was completed on this day
+            const wasCompleted = habit.completions.some(
+              (c) => c.date === dateKey && c.completed
+            );
+            if (wasCompleted) {
+              completedCount++;
+            }
+          }
+        });
+        
+        // Only track days where at least one habit existed
+        if (totalCount > 0) {
+          dailyPercentages.set(dateKey, { completed: completedCount, total: totalCount });
         }
+      }
+      
+      // Calculate the average of all daily percentages
+      let totalPercentageSum = 0;
+      let dayCount = 0;
+      let totalCompleted = 0;
+      
+      dailyPercentages.forEach(({ completed, total }) => {
+        const dayPercentage = (completed / total) * 100;
+        totalPercentageSum += dayPercentage;
+        totalCompleted += completed;
+        dayCount++;
       });
-
-      let percentage = totalPossible > 0 ? Math.round((totalCompleted / totalPossible) * 100) : 0;
+      
+      let percentage = dayCount > 0 ? Math.round(totalPercentageSum / dayCount) : 0;
 
       // Apply curve if enabled
       if (user?.curveEnabled && user?.curveValue) {
