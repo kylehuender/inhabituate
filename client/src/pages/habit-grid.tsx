@@ -487,7 +487,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                         </th>
                       ))}
                       <th className="sticky right-0 z-[5] bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
-                        <span className="text-xs font-medium text-muted-foreground">Grade</span>
+                        <span className="text-muted-foreground text-[14px] font-bold">Grade</span>
                       </th>
                     </tr>
                     <tr className="border-b bg-muted dark:bg-muted">
