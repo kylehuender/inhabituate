@@ -121,14 +121,53 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     mutationFn: async ({ habitId, date, completed }: { habitId: string; date: string; completed: boolean }) => {
       return apiRequest("POST", "/api/completions", { habitId, date, completed });
     },
-    onSuccess: () => {
+    onMutate: async ({ habitId, date, completed }) => {
+      // Cancel any outgoing refetches
+      await queryClient.cancelQueries({ queryKey: ["/api/habits"] });
+      
+      // Snapshot the previous value
+      const previousHabits = queryClient.getQueryData<HabitWithCompletions[]>(["/api/habits"]);
+      
+      // Optimistically update to the new value
+      if (previousHabits) {
+        queryClient.setQueryData<HabitWithCompletions[]>(["/api/habits"], 
+          previousHabits.map(habit => {
+            if (habit.id !== habitId) return habit;
+            
+            const existingCompletion = habit.completions.find(c => c.date === date);
+            if (existingCompletion) {
+              return {
+                ...habit,
+                completions: habit.completions.map(c => 
+                  c.date === date ? { ...c, completed } : c
+                )
+              };
+            } else {
+              return {
+                ...habit,
+                completions: [...habit.completions, { id: `temp-${Date.now()}`, habitId, date, completed }]
+              };
+            }
+          })
+        );
+      }
+      
+      return { previousHabits };
+    },
+    onError: (_err, _variables, context) => {
+      // Rollback on error
+      if (context?.previousHabits) {
+        queryClient.setQueryData(["/api/habits"], context.previousHabits);
+      }
+      toast({ title: "Error", description: "Failed to update habit", variant: "destructive" });
+    },
+    onSettled: () => {
+      // Refetch to ensure server state is in sync
       queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      // Invalidate stats in background (don't block)
       queryClient.invalidateQueries({ predicate: (query) => 
         query.queryKey[0] === "/api/stats/overall" 
       });
-    },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to update habit", variant: "destructive" });
     },
   });
 

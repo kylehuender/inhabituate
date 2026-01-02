@@ -386,7 +386,8 @@ export async function registerRoutes(
       // Define year boundaries
       const yearStart = `${selectedYear}-01-01`;
       const yearEnd = `${selectedYear}-12-31`;
-      const todayStr = today.toISOString().split('T')[0];
+      // Use local timezone for today's date, not UTC
+      const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
       
       // For past years, use Dec 31. For current year, use today. For future years, no data.
       const effectiveEndDate = isCurrentYear ? todayStr : (selectedYear < currentYear ? yearEnd : null);
@@ -448,11 +449,14 @@ export async function registerRoutes(
       const dailyPercentages: Map<string, { completed: number; total: number }> = new Map();
       
       // Get all dates from year start to effective end date
-      const startDate = new Date(`${selectedYear}-01-01`);
-      const endDate = new Date(effectiveEndDate);
+      // Use local timezone constructors to avoid UTC parsing issues
+      const startDate = new Date(selectedYear, 0, 1); // Jan 1 in local timezone
+      const [endYear, endMonth, endDay] = effectiveEndDate.split('-').map(Number);
+      const endDate = new Date(endYear, endMonth - 1, endDay); // End date in local timezone
       
       for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
-        const dateKey = d.toISOString().split('T')[0];
+        // Use local timezone for date key
+        const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
         
         // Count how many daily habits existed on this day and how many were completed
         let completedCount = 0;
@@ -460,7 +464,9 @@ export async function registerRoutes(
         
         dailyHabits.forEach((habit) => {
           const createdAt = habit.createdAt || todayStr;
-          const habitCreatedDate = new Date(createdAt);
+          // Parse habit creation date as local timezone
+          const [hYear, hMonth, hDay] = createdAt.split('-').map(Number);
+          const habitCreatedDate = new Date(hYear, hMonth - 1, hDay);
           
           // Only count this habit if it existed on this day
           if (habitCreatedDate <= d) {
