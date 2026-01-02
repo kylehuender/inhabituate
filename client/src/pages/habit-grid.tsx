@@ -336,27 +336,6 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     return habits.filter((h) => h.type === type);
   }, [habits, type]);
 
-  // Calculate column stats (percentage for each date)
-  const columnStats = useMemo(() => {
-    const stats: Record<string, { completed: number; total: number }> = {};
-    
-    columns.forEach((col) => {
-      let completed = 0;
-      let total = filteredHabits.length;
-
-      filteredHabits.forEach((habit) => {
-        const completion = habit.completions.find((c) => c.date === col.key);
-        if (completion?.completed) {
-          completed++;
-        }
-      });
-
-      stats[col.key] = { completed, total };
-    });
-
-    return stats;
-  }, [columns, filteredHabits]);
-
   // Get today's date key for comparison
   const todayKey = formatDateKey(today);
 
@@ -401,6 +380,32 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
       return dateKey >= createdMonthKey;
     }
   };
+
+  // Calculate column stats (percentage for each date)
+  const columnStats = useMemo(() => {
+    const stats: Record<string, { completed: number; total: number }> = {};
+    
+    columns.forEach((col) => {
+      let completed = 0;
+      let total = 0;
+
+      filteredHabits.forEach((habit) => {
+        const createdAt = habit.createdAt || todayKey;
+        // Only count habits that existed on this date
+        if (!isDateKeyAfterCreation(col.key, createdAt)) return;
+        
+        total++;
+        const completion = habit.completions.find((c) => c.date === col.key);
+        if (completion?.completed) {
+          completed++;
+        }
+      });
+
+      stats[col.key] = { completed, total };
+    });
+
+    return stats;
+  }, [columns, filteredHabits, todayKey, type]);
 
   // Calculate habit stats (percentage for each habit - only count within selected year)
   const habitStats = useMemo(() => {
@@ -639,19 +644,23 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                             </div>
                           </td>
                           {columns.map((col) => {
-                            const isCompleted = getCompletionStatus(habit.id, col.key);
+                            const createdAt = habit.createdAt || todayKey;
+                            const habitExisted = isDateKeyAfterCreation(col.key, createdAt);
+                            const isCompleted = habitExisted ? getCompletionStatus(habit.id, col.key) : false;
                             return (
                               <td
                                 key={col.key}
-                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card cursor-pointer ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
-                                onClick={() => handleToggleCompletion(habit.id, col.key)}
+                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${habitExisted ? "cursor-pointer" : ""} ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                                onClick={habitExisted ? () => handleToggleCompletion(habit.id, col.key) : undefined}
                               >
-                                <Checkbox
-                                  checked={isCompleted}
-                                  onCheckedChange={() => {}}
-                                  className="mx-auto h-4 w-4 pointer-events-none"
-                                  data-testid={`checkbox-${habit.id}-${col.key}`}
-                                />
+                                {habitExisted ? (
+                                  <Checkbox
+                                    checked={isCompleted}
+                                    onCheckedChange={() => {}}
+                                    className="mx-auto h-4 w-4 pointer-events-none"
+                                    data-testid={`checkbox-${habit.id}-${col.key}`}
+                                  />
+                                ) : null}
                               </td>
                             );
                           })}

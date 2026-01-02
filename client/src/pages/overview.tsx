@@ -96,12 +96,17 @@ export default function OverviewPage() {
     },
   });
 
-  // Get today's daily habits with their completion status
+  // Get today's daily habits with their completion status (only habits created on or before today)
   const todaysHabits = useMemo(() => {
     if (!habits) return [];
     
     return habits
-      .filter((h) => h.type === "daily")
+      .filter((h) => {
+        if (h.type !== "daily") return false;
+        // Only include habits created on or before today
+        const createdAt = h.createdAt || todayKey;
+        return createdAt <= todayKey;
+      })
       .map((habit) => {
         const completion = habit.completions.find((c) => c.date === todayKey);
         return {
