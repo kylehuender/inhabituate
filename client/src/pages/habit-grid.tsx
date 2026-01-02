@@ -467,7 +467,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
               <div className="min-w-max relative">
                 <table className="w-full border-collapse">
                   <thead className="bg-card" style={{ position: 'sticky', top: 0, zIndex: 100 }}>
-                    <tr ref={headerRowRef} className="border-b bg-card">
+                    <tr ref={headerRowRef} className="bg-card">
                       <th className="sticky left-0 z-[60] bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Habit</span>
                       </th>
