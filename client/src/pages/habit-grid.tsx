@@ -533,7 +533,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                               <div className="flex-1 min-w-0">
                                 <p className="break-words text-[14px] font-bold">{habit.title}</p>
                                 {category && (
-                                  <p className="text-[10px] text-muted-foreground truncate">{category.name}</p>
+                                  <p className="text-muted-foreground truncate text-[12px]">{category.name}</p>
                                 )}
                               </div>
                               {/* Mobile action menu */}
