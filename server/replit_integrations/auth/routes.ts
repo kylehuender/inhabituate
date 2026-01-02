@@ -1,18 +1,8 @@
 import type { Express } from "express";
-import { authStorage } from "./storage";
-import { isAuthenticated } from "./replitAuth";
 
 // Register auth-specific routes
-export function registerAuthRoutes(app: Express): void {
-  // Get current authenticated user
-  app.get("/api/auth/user", isAuthenticated, async (req: any, res) => {
-    try {
-      const userId = req.user.claims.sub;
-      const user = await authStorage.getUser(userId);
-      res.json(user);
-    } catch (error) {
-      console.error("Error fetching user:", error);
-      res.status(500).json({ message: "Failed to fetch user" });
-    }
-  });
+// Note: The /api/auth/user route is handled in the main routes.ts to support
+// both Replit Auth and local email/password authentication
+export function registerAuthRoutes(_app: Express): void {
+  // Routes are registered in main routes.ts for unified auth handling
 }
