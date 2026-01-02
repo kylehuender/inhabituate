@@ -13,9 +13,34 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useYear } from "@/components/year-provider";
 import { formatDateKey, calculatePercentage } from "@/lib/gradeUtils";
-import { CheckCircle2, ArrowRight } from "lucide-react";
+import { CheckCircle2, ArrowRight, Plus, Sparkles } from "lucide-react";
 import type { HabitWithCompletions, Category } from "@shared/schema";
 import type { User } from "@shared/models/auth";
+
+interface HabitTemplate {
+  title: string;
+  emoji: string;
+  type: "daily" | "weekly" | "monthly";
+}
+
+const habitTemplates: HabitTemplate[] = [
+  { title: "Drink 8 glasses of water", emoji: "💧", type: "daily" },
+  { title: "Exercise for 30 minutes", emoji: "🏃", type: "daily" },
+  { title: "Read for 20 minutes", emoji: "📖", type: "daily" },
+  { title: "Meditate for 10 minutes", emoji: "🧘", type: "daily" },
+  { title: "Write in journal", emoji: "📝", type: "daily" },
+  { title: "Get 8 hours of sleep", emoji: "😴", type: "daily" },
+  { title: "Take vitamins", emoji: "💊", type: "daily" },
+  { title: "No social media", emoji: "📵", type: "daily" },
+  { title: "Practice gratitude", emoji: "🙏", type: "daily" },
+  { title: "Learn something new", emoji: "🎓", type: "daily" },
+  { title: "Call a friend or family", emoji: "📞", type: "weekly" },
+  { title: "Meal prep for the week", emoji: "🥗", type: "weekly" },
+  { title: "Deep clean one room", emoji: "🧹", type: "weekly" },
+  { title: "Review weekly goals", emoji: "🎯", type: "weekly" },
+  { title: "Read a book", emoji: "📚", type: "monthly" },
+  { title: "Try a new recipe", emoji: "👨‍🍳", type: "monthly" },
+];
 
 const motivationalHeadlines = [
   (name: string) => `You've got this, ${name}!`,
@@ -164,6 +189,22 @@ export default function OverviewPage() {
     setIsHabitDialogOpen(true);
   };
 
+  const handleAddTemplate = (template: HabitTemplate) => {
+    createHabitMutation.mutate({
+      title: template.title,
+      emoji: template.emoji,
+      type: template.type,
+      categoryId: null,
+    });
+  };
+
+  // Filter out templates that already exist as habits (by title match)
+  const availableTemplates = useMemo(() => {
+    if (!habits) return habitTemplates;
+    const existingTitles = new Set(habits.map((h) => h.title.toLowerCase()));
+    return habitTemplates.filter((t) => !existingTitles.has(t.title.toLowerCase()));
+  }, [habits]);
+
   return (
     <div className="h-full overflow-auto">
       <div className="max-w-4xl mx-auto px-6 py-8">
@@ -259,6 +300,39 @@ export default function OverviewPage() {
               )}
             </CardContent>
           </Card>
+
+          {availableTemplates.length > 0 && (
+            <Card className="mt-6">
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2">
+                  <Sparkles className="h-4 w-4" />
+                  Quick Add Suggestions
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <p className="text-sm text-muted-foreground mb-4">
+                  Get started quickly with these popular habits
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {availableTemplates.slice(0, 8).map((template, index) => (
+                    <Button
+                      key={index}
+                      variant="outline"
+                      size="sm"
+                      onClick={() => handleAddTemplate(template)}
+                      disabled={createHabitMutation.isPending}
+                      className="flex items-center gap-2"
+                      data-testid={`button-template-${index}`}
+                    >
+                      <span>{template.emoji}</span>
+                      <span className="truncate max-w-[150px]">{template.title}</span>
+                      <Plus className="h-3 w-3 ml-1" />
+                    </Button>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
+          )}
 
           <div className="mt-4 flex justify-center">
             <Button variant="ghost" asChild data-testid="link-view-all-habits">
