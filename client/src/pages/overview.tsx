@@ -14,15 +14,39 @@ import { useYear } from "@/components/year-provider";
 import { formatDateKey, calculatePercentage } from "@/lib/gradeUtils";
 import { CheckCircle2, ArrowRight } from "lucide-react";
 import type { HabitWithCompletions, Category } from "@shared/schema";
+import type { User } from "@shared/models/auth";
+
+const motivationalHeadlines = [
+  (name: string) => `You've got this, ${name}!`,
+  (name: string) => `Keep crushing those habits, ${name}!`,
+  (name: string) => `${name}, you're doing great!`,
+  (name: string) => `Today is your day, ${name}!`,
+  (name: string) => `Stay consistent, ${name}!`,
+  (name: string) => `One habit at a time, ${name}!`,
+  (name: string) => `${name}, let's make today count!`,
+  (name: string) => `Keep up the momentum, ${name}!`,
+  (name: string) => `${name}, small steps lead to big wins!`,
+  (name: string) => `You're building something great, ${name}!`,
+  (name: string) => `${name}, consistency is key!`,
+  (name: string) => `Every day matters, ${name}!`,
+  (name: string) => `${name}, your future self will thank you!`,
+  (name: string) => `Progress over perfection, ${name}!`,
+  (name: string) => `${name}, you're on the right track!`,
+];
 
 export default function OverviewPage() {
   const { toast } = useToast();
   const { selectedYear } = useYear();
   const [isHabitDialogOpen, setIsHabitDialogOpen] = useState(false);
+  const [headlineIndex] = useState(() => Math.floor(Math.random() * motivationalHeadlines.length));
   const today = new Date();
   const todayKey = formatDateKey(today);
   const currentYear = today.getFullYear();
   const isCurrentYear = selectedYear === currentYear;
+
+  const { data: userProfile } = useQuery<User>({
+    queryKey: ["/api/auth/user"],
+  });
 
   const { data: habits, isLoading: habitsLoading } = useQuery<HabitWithCompletions[]>({
     queryKey: ["/api/habits"],
@@ -109,9 +133,18 @@ export default function OverviewPage() {
     });
   };
 
+  const userName = userProfile?.firstName || "there";
+  const motivationalHeadline = motivationalHeadlines[headlineIndex](userName);
+
   return (
     <div className="h-full overflow-auto">
       <div className="max-w-4xl mx-auto px-6 py-8">
+      <h1 
+        className="text-2xl md:text-3xl font-serif font-medium text-center mb-8"
+        data-testid="text-motivational-headline"
+      >
+        {motivationalHeadline}
+      </h1>
       <Card className="mb-8">
         <CardContent className="p-8">
           <div className="flex flex-col items-center">
