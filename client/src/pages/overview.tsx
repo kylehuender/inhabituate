@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { CircularGradeChart } from "@/components/circular-grade-chart";
 import { FloatingActionButton } from "@/components/floating-action-button";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
+import { OnboardingOverlay } from "@/components/onboarding-overlay";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useYear } from "@/components/year-provider";
@@ -38,6 +39,7 @@ export default function OverviewPage() {
   const { toast } = useToast();
   const { selectedYear } = useYear();
   const [isHabitDialogOpen, setIsHabitDialogOpen] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   const [headlineIndex] = useState(() => Math.floor(Math.random() * motivationalHeadlines.length));
   const today = new Date();
   const todayKey = formatDateKey(today);
@@ -140,6 +142,27 @@ export default function OverviewPage() {
 
   const userName = userProfile?.firstName || "there";
   const motivationalHeadline = motivationalHeadlines[headlineIndex](userName);
+
+  // Show onboarding for new users with no habits
+  useEffect(() => {
+    if (
+      !habitsLoading &&
+      habits &&
+      habits.length === 0 &&
+      userProfile &&
+      !userProfile.hasCompletedOnboarding
+    ) {
+      setShowOnboarding(true);
+    }
+  }, [habits, habitsLoading, userProfile]);
+
+  const handleOnboardingComplete = () => {
+    setShowOnboarding(false);
+  };
+
+  const handleOnboardingCreateHabit = () => {
+    setIsHabitDialogOpen(true);
+  };
 
   return (
     <div className="h-full overflow-auto">
@@ -274,6 +297,13 @@ export default function OverviewPage() {
         onSubmit={(data) => createHabitMutation.mutate(data)}
         categories={categories}
         isLoading={createHabitMutation.isPending}
+      />
+      
+      <OnboardingOverlay
+        open={showOnboarding}
+        onComplete={handleOnboardingComplete}
+        onCreateHabit={handleOnboardingCreateHabit}
+        userName={userName}
       />
       </div>
     </div>
