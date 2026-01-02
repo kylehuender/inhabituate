@@ -17,7 +17,7 @@ import {
   applyCurve,
 } from "@/lib/gradeUtils";
 import type { User } from "@shared/models/auth";
-import { Edit2, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
+import { Edit2, Trash2, ChevronLeft, ChevronRight, MoreVertical } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,6 +28,11 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import type { HabitWithCompletions, Category, Habit } from "@shared/schema";
 
 type HabitType = "daily" | "weekly" | "monthly";
@@ -532,6 +537,44 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                                   <p className="text-[10px] text-muted-foreground truncate">{category.name}</p>
                                 )}
                               </div>
+                              {/* Mobile action menu */}
+                              <Popover>
+                                <PopoverTrigger asChild>
+                                  <Button
+                                    variant="ghost"
+                                    size="icon"
+                                    className="h-6 w-6 flex-shrink-0 sm:hidden"
+                                    data-testid={`button-habit-menu-${habit.id}`}
+                                  >
+                                    <MoreVertical className="h-3 w-3" />
+                                  </Button>
+                                </PopoverTrigger>
+                                <PopoverContent className="w-auto p-1" align="start">
+                                  <div className="flex flex-col gap-1">
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="justify-start gap-2"
+                                      onClick={() => handleEditHabit(habit)}
+                                      data-testid={`button-edit-habit-mobile-${habit.id}`}
+                                    >
+                                      <Edit2 className="h-4 w-4" />
+                                      Edit
+                                    </Button>
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      className="justify-start gap-2 text-destructive"
+                                      onClick={() => setDeletingHabit(habit)}
+                                      data-testid={`button-delete-habit-mobile-${habit.id}`}
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                      Delete
+                                    </Button>
+                                  </div>
+                                </PopoverContent>
+                              </Popover>
+                              {/* Desktop hover buttons */}
                               <div className="hidden sm:flex items-center gap-0.5 invisible group-hover:visible flex-shrink-0">
                                 <Button
                                   variant="ghost"
