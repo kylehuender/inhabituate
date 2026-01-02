@@ -144,11 +144,11 @@ export default function OverviewPage() {
   const motivationalHeadline = motivationalHeadlines[headlineIndex](userName);
 
   // Show onboarding for new users with no habits
-  // TEMP: Removed habits.length === 0 check for preview purposes
   useEffect(() => {
     if (
       !habitsLoading &&
       habits &&
+      habits.length === 0 &&
       userProfile &&
       !userProfile.hasCompletedOnboarding
     ) {
