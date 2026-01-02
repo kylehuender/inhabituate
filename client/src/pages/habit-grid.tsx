@@ -471,9 +471,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
             >
               <div className="min-w-max relative">
                 <table className="w-full border-collapse">
-                  <thead className="bg-card" style={{ position: 'sticky', top: 0, zIndex: 100 }}>
+                  <thead className="bg-card" style={{ position: 'sticky', top: 0, zIndex: 30 }}>
                     <tr ref={headerRowRef} className="bg-card">
-                      <th className="sticky left-0 z-[60] bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <th className="sticky left-0 z-[5] bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Habit</span>
                       </th>
                       {columns.map((col) => (
@@ -487,12 +487,12 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
                         </th>
                       ))}
-                      <th className="sticky right-0 z-[60] bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <th className="sticky right-0 z-[5] bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Grade</span>
                       </th>
                     </tr>
                     <tr className="border-b bg-muted dark:bg-muted">
-                      <td className="sticky left-0 z-[60] bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <td className="sticky left-0 z-[5] bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
                       </td>
                       {columns.map((col) => {
@@ -510,10 +510,10 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           </td>
                         );
                       })}
-                      <td className="sticky right-0 z-[60] bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" />
+                      <td className="sticky right-0 z-[5] bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" />
                     </tr>
                   </thead>
-                  <tbody className="relative z-[10]">
+                  <tbody className="relative">
                     {filteredHabits.map((habit) => {
                       const category = categories.find((c) => c.id === habit.categoryId);
                       const stats = habitStats[habit.id];
@@ -522,7 +522,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
 
                       return (
                         <tr key={habit.id} className="border-b group">
-                          <td className="sticky left-0 z-[20] bg-background dark:bg-background p-1.5 w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                          <td className="sticky left-0 z-[2] bg-background dark:bg-background p-1.5 w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                             <div className="flex items-center gap-1.5">
                               {category && (
                                 <div
@@ -614,7 +614,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                               </td>
                             );
                           })}
-                          <td className="sticky right-0 z-[20] bg-background dark:bg-background p-1.5 text-center border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                          <td className="sticky right-0 z-[2] bg-background dark:bg-background p-1.5 text-center border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                             <GradeDisplay percentage={percentage} size="sm" showPercentage={false} />
                             <span className="text-[10px] text-muted-foreground">{percentage}%</span>
                           </td>
