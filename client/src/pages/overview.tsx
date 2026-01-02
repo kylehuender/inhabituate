@@ -1,8 +1,10 @@
 import { useState, useMemo } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { Link } from "wouter";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
 import { CircularGradeChart } from "@/components/circular-grade-chart";
 import { FloatingActionButton } from "@/components/floating-action-button";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
@@ -10,7 +12,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useYear } from "@/components/year-provider";
 import { formatDateKey, calculatePercentage } from "@/lib/gradeUtils";
-import { CheckCircle2 } from "lucide-react";
+import { CheckCircle2, ArrowRight } from "lucide-react";
 import type { HabitWithCompletions, Category } from "@shared/schema";
 
 export default function OverviewPage() {
@@ -196,6 +198,15 @@ export default function OverviewPage() {
               )}
             </CardContent>
           </Card>
+
+          <div className="mt-4 flex justify-center">
+            <Button variant="ghost" asChild data-testid="link-view-all-habits">
+              <Link href="/daily" className="flex items-center gap-2">
+                View all habits...
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </div>
         </>
       ) : (
         <Card>

@@ -14,7 +14,7 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
-import { GradeDisplay } from "@/components/grade-display";
+import { CircularGradeChart } from "@/components/circular-grade-chart";
 
 const menuItems = [
   { title: "Overview", url: "/", icon: Home },
@@ -37,7 +37,7 @@ export function AppSidebar({ overallPercentage = 0 }: AppSidebarProps) {
       <SidebarHeader className="p-4 border-b border-sidebar-border">
         <div className="flex flex-col items-center gap-3">
           <h1 className="text-xl font-bold">Habit Tracker</h1>
-          <GradeDisplay percentage={overallPercentage} size="lg" />
+          <CircularGradeChart percentage={overallPercentage} size={80} />
         </div>
       </SidebarHeader>
       
