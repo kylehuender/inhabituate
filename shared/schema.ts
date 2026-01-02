@@ -44,7 +44,7 @@ export const habitsRelations = relations(habits, ({ one, many }) => ({
 export const habitCompletions = pgTable("habit_completions", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
   habitId: varchar("habit_id").notNull(),
-  date: date("date").notNull(),
+  date: text("date").notNull(),
   completed: boolean("completed").notNull().default(false),
 });
 

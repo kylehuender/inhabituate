@@ -535,9 +535,8 @@ export default function SettingsPage() {
           }
         }}
         onSubmit={handleSubmitCategory}
-        defaultValues={editingCategory ? { name: editingCategory.name, color: editingCategory.color } : undefined}
-        isSubmitting={createCategoryMutation.isPending || updateCategoryMutation.isPending}
-        mode={editingCategory ? "edit" : "create"}
+        category={editingCategory}
+        isLoading={createCategoryMutation.isPending || updateCategoryMutation.isPending}
       />
 
       <AlertDialog open={!!deletingCategory} onOpenChange={() => setDeletingCategory(null)}>
