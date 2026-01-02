@@ -521,7 +521,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
 
                       return (
                         <tr key={habit.id} className="border-b group">
-                          <td className="sticky left-0 z-[2] bg-background dark:bg-background p-1.5 w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                          <td className="sticky left-0 z-[2] bg-background dark:bg-background p-1.5 w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)] pl-[6px] pr-[6px] pt-[0px] pb-[0px]">
                             <div className="flex items-center gap-1.5">
                               {category && (
                                 <div
