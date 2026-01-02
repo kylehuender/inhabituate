@@ -14,11 +14,13 @@ import {
 import {
   Form,
   FormControl,
+  FormDescription,
   FormField,
   FormItem,
   FormLabel,
   FormMessage,
 } from "@/components/ui/form";
+import { Link } from "wouter";
 import {
   Popover,
   PopoverContent,
@@ -236,6 +238,18 @@ export function HabitFormDialog({
                       ))}
                     </SelectContent>
                   </Select>
+                  <FormDescription>
+                    Categories are configured in{" "}
+                    <Link 
+                      href="/settings" 
+                      className="text-primary underline underline-offset-2 hover:text-primary/80"
+                      onClick={() => onOpenChange(false)}
+                      data-testid="link-settings-categories"
+                    >
+                      application settings
+                    </Link>
+                    .
+                  </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
