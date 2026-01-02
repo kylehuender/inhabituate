@@ -351,8 +351,8 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   };
 
   return (
-    <div className="h-full flex flex-col px-6 py-8">
-      <div className="flex items-center justify-between mb-6 gap-4 flex-wrap">
+    <div className="h-full flex flex-col px-4 sm:px-6 py-4 sm:py-8 overflow-hidden">
+      <div className="flex items-center justify-between mb-4 gap-2 flex-wrap flex-shrink-0">
         <h1 className="text-2xl font-semibold">{title}</h1>
         <div className="flex items-center gap-2">
           <Button
