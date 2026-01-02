@@ -359,28 +359,70 @@ export async function registerRoutes(
       const userId = await getUserId(req);
       const habits = await storage.getHabitsByUser(userId);
       
+      // Get user settings for curve
+      const [user] = await db
+        .select()
+        .from(users)
+        .where(eq(users.id, userId))
+        .limit(1);
+      
       if (habits.length === 0) {
         return res.json({ percentage: 0, totalCompleted: 0, totalHabits: 0 });
       }
 
       const today = new Date();
       const todayStr = today.toISOString().split('T')[0];
+      const currentDayOfWeek = today.getDay(); // 0 = Sunday
+      const currentDayOfMonth = today.getDate();
+      const daysInCurrentMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
 
-      // Helper to calculate periods from createdAt to today
-      const calculatePeriods = (createdAt: string, type: string): number => {
+      // Helper to get ISO week number
+      const getWeekNumber = (date: Date): number => {
+        const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+        const dayNum = d.getUTCDay() || 7;
+        d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+        const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+        return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+      };
+
+      // Helper to calculate COMPLETE periods from createdAt (excludes current incomplete period for weekly/monthly)
+      const calculateCompletePeriods = (createdAt: string, type: string): number => {
         const created = new Date(createdAt);
         const diffTime = today.getTime() - created.getTime();
-        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1; // Include today
+        const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
         
         if (type === "daily") {
           return Math.max(1, diffDays);
         } else if (type === "weekly") {
-          return Math.max(1, Math.ceil(diffDays / 7));
+          // Only count complete weeks (current week not included unless it's the last day)
+          const isSunday = currentDayOfWeek === 0;
+          const totalWeeks = Math.max(1, Math.ceil(diffDays / 7));
+          // If not Sunday, exclude current incomplete week
+          return isSunday ? totalWeeks : Math.max(0, totalWeeks - 1);
         } else {
-          // Monthly
+          // Monthly - only count complete months (current month not included unless last day)
+          const isLastDayOfMonth = currentDayOfMonth === daysInCurrentMonth;
           const monthsDiff = (today.getFullYear() - created.getFullYear()) * 12 + 
                             (today.getMonth() - created.getMonth()) + 1;
-          return Math.max(1, monthsDiff);
+          // If not last day of month, exclude current incomplete month
+          return isLastDayOfMonth ? Math.max(1, monthsDiff) : Math.max(0, monthsDiff - 1);
+        }
+      };
+
+      // Helper to check if a completion period is complete (for weekly/monthly)
+      const isCompletePeriod = (dateKey: string, type: string): boolean => {
+        if (type === "daily") {
+          return true; // Daily is always complete at end of day
+        } else if (type === "weekly") {
+          const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
+          const isSunday = currentDayOfWeek === 0;
+          // Current week is only complete on Sunday
+          return dateKey < currentWeekKey || (dateKey === currentWeekKey && isSunday);
+        } else {
+          const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
+          const isLastDayOfMonth = currentDayOfMonth === daysInCurrentMonth;
+          // Current month is only complete on last day
+          return dateKey < currentMonthKey || (dateKey === currentMonthKey && isLastDayOfMonth);
         }
       };
 
@@ -389,18 +431,27 @@ export async function registerRoutes(
 
       habits.forEach((habit) => {
         const createdAt = habit.createdAt || todayStr;
-        const expectedPeriods = calculatePeriods(createdAt, habit.type);
+        const expectedPeriods = calculateCompletePeriods(createdAt, habit.type);
         
-        // Count completions that are from createdAt to today (not future)
-        const validCompletions = habit.completions.filter((c) => {
-          return c.date >= createdAt && c.date <= todayStr && c.completed;
-        });
-        
-        totalCompleted += validCompletions.length;
-        totalPossible += expectedPeriods;
+        // Only count habits that have at least one complete period
+        if (expectedPeriods > 0) {
+          // Count only completed completions from complete periods
+          const validCompletions = habit.completions.filter((c) => {
+            return c.date >= createdAt && c.completed && isCompletePeriod(c.date, habit.type);
+          });
+          
+          totalCompleted += validCompletions.length;
+          totalPossible += expectedPeriods;
+        }
       });
 
-      const percentage = totalPossible > 0 ? Math.round((totalCompleted / totalPossible) * 100) : 0;
+      let percentage = totalPossible > 0 ? Math.round((totalCompleted / totalPossible) * 100) : 0;
+
+      // Apply curve if enabled
+      if (user?.curveEnabled && user?.curveValue) {
+        const multiplier = 1 + (user.curveValue / 100);
+        percentage = Math.min(100, Math.max(0, Math.round(percentage * multiplier)));
+      }
 
       res.json({
         percentage,

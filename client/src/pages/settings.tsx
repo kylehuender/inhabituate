@@ -7,12 +7,15 @@ import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
+import { Slider } from "@/components/ui/slider";
 import { CategoryFormDialog } from "@/components/category-form-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useUpload } from "@/hooks/use-upload";
-import { Plus, Edit2, Trash2, LogOut, Loader2, Save, Upload, Key, Eye, EyeOff } from "lucide-react";
+import { useTheme } from "@/components/theme-provider";
+import { Plus, Edit2, Trash2, LogOut, Loader2, Save, Upload, Key, Eye, EyeOff, Sun, Moon } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -45,6 +48,7 @@ const TIMEZONES = [
 export default function SettingsPage() {
   const { toast } = useToast();
   const { user, logout, isLoggingOut } = useAuth();
+  const { theme, setTheme } = useTheme();
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
@@ -53,6 +57,9 @@ export default function SettingsPage() {
   const [lastName, setLastName] = useState("");
   const [timezone, setTimezone] = useState("UTC");
   const [profileImageUrl, setProfileImageUrl] = useState("");
+
+  const [curveEnabled, setCurveEnabled] = useState(false);
+  const [curveValue, setCurveValue] = useState(0);
 
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
@@ -88,6 +95,8 @@ export default function SettingsPage() {
       setLastName(user.lastName || "");
       setTimezone(user.timezone || "UTC");
       setProfileImageUrl(user.profileImageUrl || "");
+      setCurveEnabled(user.curveEnabled || false);
+      setCurveValue(user.curveValue || 0);
     }
   }, [user]);
 
@@ -170,6 +179,43 @@ export default function SettingsPage() {
       toast({ title: "Error", description: "Failed to delete category", variant: "destructive" });
     },
   });
+
+  const updateCurveMutation = useMutation({
+    mutationFn: async (data: { curveEnabled: boolean; curveValue: number }) => {
+      return apiRequest("PATCH", "/api/auth/profile", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      toast({ title: "Success", description: "Curve settings updated" });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to update curve settings", variant: "destructive" });
+    },
+  });
+
+  const handleCurveEnabledChange = (enabled: boolean) => {
+    setCurveEnabled(enabled);
+    updateCurveMutation.mutate({ curveEnabled: enabled, curveValue });
+  };
+
+  const handleCurveValueChange = (values: number[]) => {
+    const value = values[0];
+    setCurveValue(value);
+  };
+
+  const handleCurveValueCommit = (values: number[]) => {
+    const value = values[0];
+    updateCurveMutation.mutate({ curveEnabled, curveValue: value });
+  };
+
+  const getCurveLabel = (value: number): string => {
+    if (value < -25) return "Very Strict";
+    if (value < 0) return "Strict";
+    if (value === 0) return "Normal";
+    if (value <= 25) return "Loose";
+    return "Very Loose";
+  };
 
   const handleSubmitCategory = (data: { name: string; color: string }) => {
     if (editingCategory) {
@@ -436,6 +482,95 @@ export default function SettingsPage() {
               )}
               {hasPassword ? "Change Password" : "Set Password"}
             </Button>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Appearance</CardTitle>
+            <CardDescription>Customize how the app looks</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-3">
+                {theme === "dark" ? (
+                  <Moon className="h-5 w-5 text-muted-foreground" />
+                ) : (
+                  <Sun className="h-5 w-5 text-muted-foreground" />
+                )}
+                <div>
+                  <p className="font-medium">Theme</p>
+                  <p className="text-sm text-muted-foreground">
+                    {theme === "dark" ? "Dark mode" : theme === "light" ? "Light mode" : "System default"}
+                  </p>
+                </div>
+              </div>
+              <Select value={theme} onValueChange={(value: "light" | "dark" | "system") => setTheme(value)}>
+                <SelectTrigger className="w-32" data-testid="select-theme">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="light">Light</SelectItem>
+                  <SelectItem value="dark">Dark</SelectItem>
+                  <SelectItem value="system">System</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Grade Curve</CardTitle>
+            <CardDescription>Adjust how strictly your grades are calculated</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="font-medium">Enable Grade Curve</p>
+                <p className="text-sm text-muted-foreground">
+                  Apply a multiplier to your grade percentages
+                </p>
+              </div>
+              <Switch
+                checked={curveEnabled}
+                onCheckedChange={handleCurveEnabledChange}
+                data-testid="switch-curve-enabled"
+              />
+            </div>
+
+            {curveEnabled && (
+              <div className="space-y-4 pt-2">
+                <div className="flex items-center justify-between">
+                  <span className="text-sm font-medium">{getCurveLabel(curveValue)}</span>
+                  <span className="text-sm text-muted-foreground">
+                    {curveValue > 0 ? `+${curveValue}%` : curveValue === 0 ? "0%" : `${curveValue}%`}
+                  </span>
+                </div>
+                <Slider
+                  value={[curveValue]}
+                  onValueChange={handleCurveValueChange}
+                  onValueCommit={handleCurveValueCommit}
+                  min={-50}
+                  max={50}
+                  step={5}
+                  className="w-full"
+                  data-testid="slider-curve-value"
+                />
+                <div className="flex justify-between text-xs text-muted-foreground">
+                  <span>Strict (-50%)</span>
+                  <span>Normal</span>
+                  <span>Loose (+50%)</span>
+                </div>
+                <p className="text-xs text-muted-foreground bg-muted p-3 rounded-md">
+                  {curveValue < 0 
+                    ? `Your grades will be lowered by ${Math.abs(curveValue)}%. A habit with 80% completion will show as ${Math.round(80 * (1 + curveValue / 100))}%.`
+                    : curveValue > 0
+                    ? `Your grades will be boosted by ${curveValue}%. A habit with 80% completion will show as ${Math.min(100, Math.round(80 * (1 + curveValue / 100)))}%.`
+                    : "No curve applied. Grades are calculated as-is."}
+                </p>
+              </div>
+            )}
           </CardContent>
         </Card>
 
