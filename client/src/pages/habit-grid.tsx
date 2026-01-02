@@ -504,7 +504,10 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                             className={`p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""}`}
                           >
                             {stats?.total > 0 && (
-                              <GradeBadge percentage={percentage} />
+                              <div className="flex flex-col items-center gap-0.5">
+                                <GradeBadge percentage={percentage} />
+                                <span className="text-[10px] text-muted-foreground">{Math.round(percentage)}%</span>
+                              </div>
                             )}
                           </td>
                         );
