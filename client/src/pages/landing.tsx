@@ -321,8 +321,9 @@ export default function LandingPage() {
       </main>
 
       <footer className="border-t py-8 px-6">
-        <div className="max-w-7xl mx-auto text-center text-sm text-muted-foreground">
-          <p>InHabit - Build better habits, one day at a time.</p>
+        <div className="max-w-7xl mx-auto text-center text-muted-foreground">
+          <p className="text-sm mb-2">InHabit - Build better habits, one day at a time.</p>
+          <p className="text-xs">©2025-2026 InHabit App, LLC. All Rights Reserved.</p>
         </div>
       </footer>
     </div>

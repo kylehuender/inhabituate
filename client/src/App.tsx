@@ -87,6 +87,11 @@ function AuthenticatedLayout() {
               <Route component={NotFound} />
             </Switch>
           </main>
+          <footer className="py-2 px-4 border-t bg-background">
+            <p className="text-xs text-muted-foreground text-center">
+              ©2025-2026 InHabit App, LLC. All Rights Reserved.
+            </p>
+          </footer>
         </div>
       </div>
     </SidebarProvider>
