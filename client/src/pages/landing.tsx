@@ -9,6 +9,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { CheckCircle2, BarChart3, Calendar, Target, Loader2 } from "lucide-react";
 import { SiReplit } from "react-icons/si";
+import inhabitLogo from "@assets/InHabit_Logo_1767380616146.png";
 
 export default function LandingPage() {
   const { toast } = useToast();
@@ -59,7 +60,7 @@ export default function LandingPage() {
     <div className="min-h-screen bg-background">
       <header className="border-b">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-          <h1 className="text-2xl font-bold">Habit Tracker</h1>
+          <img src={inhabitLogo} alt="InHabit" className="h-8 object-contain" />
           <ThemeToggle />
         </div>
       </header>
@@ -301,7 +302,7 @@ export default function LandingPage() {
 
       <footer className="border-t py-8 px-6">
         <div className="max-w-7xl mx-auto text-center text-sm text-muted-foreground">
-          <p>Habit Tracker - Build better habits, one day at a time.</p>
+          <p>InHabit - Build better habits, one day at a time.</p>
         </div>
       </footer>
     </div>

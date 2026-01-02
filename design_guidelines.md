@@ -1,4 +1,19 @@
-# Habit Tracker Design Guidelines
+# InHabit Design Guidelines
+
+## Brand Identity
+
+**Application Name:** InHabit
+**Logo Assets:** 
+- Full logo: attached_assets/InHabit_Logo_1767380616146.png
+- Icon only: attached_assets/InHabit_Icon_1767380616146.png
+
+## Color Scheme
+
+**Primary Palette (Calm + Premium)**
+
+- **Primary Neutral (Charcoal Ink):** #1F2933 - Used for foreground text
+- **Background (Warm Fog):** #F6F7F4 - Main background color
+- **Primary Accent (Moss Green):** #4F7D6B - Buttons, links, highlights
 
 ## Design Approach
 
@@ -8,7 +23,13 @@
 
 ## Typography System
 
-**Font Stack:** Inter or DM Sans via Google Fonts CDN
+**Primary Font:** Inter via Google Fonts CDN
+- Regular (400) - Body text
+- Medium (500) - Labels, UI elements
+- Semibold (600) - Titles, headings
+
+**Secondary Font (Optional):** DM Serif Display or Playfair Display
+- Use sparingly for brand quotes, empty states, and onboarding moments
 
 - **Headings:** 
   - Page titles: text-2xl font-semibold
