@@ -259,14 +259,13 @@ export default function SettingsPage() {
       return;
     }
 
-    const hasExistingPassword = user?.password !== null && user?.password !== undefined;
     setPasswordMutation.mutate({
-      currentPassword: hasExistingPassword ? currentPassword : undefined,
+      currentPassword: user?.hasPassword ? currentPassword : undefined,
       newPassword,
     });
   };
 
-  const hasPassword = user?.authProvider === "local" || (user?.password !== null && user?.password !== undefined);
+  const hasPassword = user?.hasPassword === true;
 
   return (
     <div className="h-full overflow-auto">

@@ -57,8 +57,8 @@ export async function registerRoutes(
           .limit(1);
         
         if (user) {
-          const { password: _, ...userWithoutPassword } = user;
-          return res.json(userWithoutPassword);
+          const { password, ...userWithoutPassword } = user;
+          return res.json({ ...userWithoutPassword, hasPassword: !!password });
         }
       }
       
@@ -120,8 +120,8 @@ export async function registerRoutes(
         }
         
         if (user) {
-          const { password: _, ...userWithoutPassword } = user;
-          return res.json(userWithoutPassword);
+          const { password, ...userWithoutPassword } = user;
+          return res.json({ ...userWithoutPassword, hasPassword: !!password });
         }
       }
       
@@ -160,8 +160,8 @@ export async function registerRoutes(
         return res.status(404).json({ message: "User not found" });
       }
 
-      const { password: _, ...userWithoutPassword } = updatedUser;
-      res.json(userWithoutPassword);
+      const { password, ...userWithoutPassword } = updatedUser;
+      res.json({ ...userWithoutPassword, hasPassword: !!password });
     } catch (error: any) {
       if (error instanceof AuthError) {
         return res.status(error.statusCode).json({ message: error.message });
