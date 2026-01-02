@@ -14,8 +14,11 @@ import {
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/use-auth";
+import { useTheme } from "@/components/theme-provider";
 import { CircularGradeChart } from "@/components/circular-grade-chart";
+import { useEffect, useState } from "react";
 import inhabitLogo from "@assets/InHabit_Logo_1767380616146.png";
+import inhabitLogoInvert from "@assets/InHabit_Logo_Invert_1767382377603.png";
 
 const menuItems = [
   { title: "Overview", url: "/", icon: Home },
@@ -32,12 +35,30 @@ interface AppSidebarProps {
 export function AppSidebar({ overallPercentage = 0 }: AppSidebarProps) {
   const [location] = useLocation();
   const { user, logout, isLoggingOut } = useAuth();
+  const { theme } = useTheme();
+  const [effectiveTheme, setEffectiveTheme] = useState<"light" | "dark">("light");
+
+  useEffect(() => {
+    if (theme === "system") {
+      const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      setEffectiveTheme(isDark ? "dark" : "light");
+      
+      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      const handler = (e: MediaQueryListEvent) => setEffectiveTheme(e.matches ? "dark" : "light");
+      mediaQuery.addEventListener("change", handler);
+      return () => mediaQuery.removeEventListener("change", handler);
+    } else {
+      setEffectiveTheme(theme);
+    }
+  }, [theme]);
+
+  const currentLogo = effectiveTheme === "dark" ? inhabitLogoInvert : inhabitLogo;
 
   return (
     <Sidebar>
       <SidebarHeader className="p-4 border-b border-sidebar-border">
         <div className="flex flex-col items-center gap-2">
-          <img src={inhabitLogo} alt="InHabit" className="w-full max-w-[180px] object-contain mb-[25px]" />
+          <img src={currentLogo} alt="InHabit" className="w-full max-w-[180px] object-contain mb-[25px]" />
           <p className="text-sm text-muted-foreground">Overall Habit Grade</p>
           <CircularGradeChart percentage={overallPercentage} size={180} />
         </div>

@@ -5,15 +5,35 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { useTheme } from "@/components/theme-provider";
 import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { CheckCircle2, BarChart3, Calendar, Target, Loader2 } from "lucide-react";
 import { SiReplit } from "react-icons/si";
 import inhabitLogo from "@assets/InHabit_Logo_1767380616146.png";
+import inhabitLogoInvert from "@assets/InHabit_Logo_Invert_1767382377603.png";
 
 export default function LandingPage() {
   const { toast } = useToast();
   const { login, register, isLoggingIn, isRegistering, loginError, registerError } = useAuth();
+  const { theme } = useTheme();
+  const [effectiveTheme, setEffectiveTheme] = useState<"light" | "dark">("light");
+
+  useEffect(() => {
+    if (theme === "system") {
+      const isDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+      setEffectiveTheme(isDark ? "dark" : "light");
+      
+      const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+      const handler = (e: MediaQueryListEvent) => setEffectiveTheme(e.matches ? "dark" : "light");
+      mediaQuery.addEventListener("change", handler);
+      return () => mediaQuery.removeEventListener("change", handler);
+    } else {
+      setEffectiveTheme(theme);
+    }
+  }, [theme]);
+
+  const currentLogo = effectiveTheme === "dark" ? inhabitLogoInvert : inhabitLogo;
 
   useEffect(() => {
     if (loginError) {
@@ -60,7 +80,7 @@ export default function LandingPage() {
     <div className="min-h-screen bg-background">
       <header className="border-b">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-          <img src={inhabitLogo} alt="InHabit" className="h-8 object-contain" />
+          <img src={currentLogo} alt="InHabit" className="h-8 object-contain" />
           <ThemeToggle />
         </div>
       </header>
