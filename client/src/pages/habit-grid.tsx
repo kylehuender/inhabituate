@@ -4,7 +4,6 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { ScrollArea, ScrollBar } from "@/components/ui/scroll-area";
 import { GradeBadge, GradeDisplay } from "@/components/grade-display";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
@@ -382,8 +381,8 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
         </div>
       </div>
 
-      <Card className="flex-1 overflow-hidden">
-        <CardContent className="p-0 h-full">
+      <Card className="flex-1 min-h-0 overflow-hidden">
+        <CardContent className="p-0 h-full min-h-0">
           {habitsLoading ? (
             <div className="p-6 space-y-4">
               {[1, 2, 3].map((i) => (
@@ -400,7 +399,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
               </p>
             </div>
           ) : (
-            <ScrollArea className="h-full" ref={scrollRef}>
+            <div className="h-full overflow-x-auto overflow-y-auto" ref={scrollRef}>
               <div className="min-w-max relative">
                 <table className="w-full border-collapse">
                   <thead className="sticky top-0 z-30 bg-card">
@@ -515,8 +514,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                   </tbody>
                 </table>
               </div>
-              <ScrollBar orientation="horizontal" />
-            </ScrollArea>
+            </div>
           )}
         </CardContent>
       </Card>
