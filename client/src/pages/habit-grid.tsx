@@ -405,7 +405,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                 <table className="w-full border-collapse">
                   <thead className="sticky top-0 z-30 bg-card">
                     <tr className="border-b bg-card">
-                      <th className="sticky left-0 z-50 bg-background dark:bg-background p-2 text-left w-[90px] sm:w-[120px] md:w-[140px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <th className="sticky left-0 z-50 bg-background dark:bg-background p-2 text-left w-[75px] sm:w-[90px] md:w-[100px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Habit</span>
                       </th>
                       {columns.map((col) => (
@@ -424,7 +424,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                       </th>
                     </tr>
                     <tr className="border-b bg-muted dark:bg-muted">
-                      <td className="sticky left-0 z-50 bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[90px] sm:w-[120px] md:w-[140px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <td className="sticky left-0 z-50 bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[75px] sm:w-[90px] md:w-[100px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
                       </td>
                       {columns.map((col) => {
@@ -452,7 +452,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
 
                       return (
                         <tr key={habit.id} className="border-b group">
-                          <td className="sticky left-0 z-30 bg-background dark:bg-background p-1.5 w-[90px] sm:w-[120px] md:w-[140px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                          <td className="sticky left-0 z-30 bg-background dark:bg-background p-1.5 w-[75px] sm:w-[90px] md:w-[100px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                             <div className="flex items-center gap-1.5">
                               {category && (
                                 <div
