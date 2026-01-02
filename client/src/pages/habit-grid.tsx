@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useEffect } from "react";
+import { useMemo, useState, useRef, useEffect, Fragment } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -399,120 +399,109 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
               </p>
             </div>
           ) : (
-            <div className="h-full overflow-x-auto overflow-y-auto" ref={scrollRef}>
-              <div className="min-w-max relative">
-                <table className="w-full border-collapse">
-                  <thead className="sticky top-0 z-30 bg-card">
-                    <tr className="border-b bg-card">
-                      <th className="sticky left-0 z-50 bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
-                        <span className="text-xs font-medium text-muted-foreground">Habit</span>
-                      </th>
-                      {columns.map((col) => (
-                        <th
-                          key={col.key}
-                          className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${
-                            col.isCurrent ? "bg-primary/10" : ""
-                          } ${col.isPast ? "opacity-50" : ""}`}
-                        >
-                          <div className="text-xs font-medium">{col.label}</div>
-                          <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
-                        </th>
-                      ))}
-                      <th className="sticky right-0 z-50 bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
-                        <span className="text-xs font-medium text-muted-foreground">Grade</span>
-                      </th>
-                    </tr>
-                    <tr className="border-b bg-muted dark:bg-muted">
-                      <td className="sticky left-0 z-50 bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
-                        <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
-                      </td>
+            <div className="h-full overflow-x-auto overflow-y-hidden" ref={scrollRef}>
+              <div 
+                className="min-w-max h-full"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: `60px repeat(${columns.length}, 36px) 56px`,
+                  gridTemplateRows: `auto auto repeat(${filteredHabits.length}, minmax(0, 1fr))`,
+                }}
+              >
+                {/* Header row - Habit column */}
+                <div className="sticky left-0 z-50 bg-background dark:bg-background p-2 flex items-center border-b shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                  <span className="text-xs font-medium text-muted-foreground">Habit</span>
+                </div>
+                {/* Header row - Date columns */}
+                {columns.map((col) => (
+                  <div
+                    key={`header-${col.key}`}
+                    className={`p-1 flex flex-col items-center justify-center border-b bg-card ${
+                      col.isCurrent ? "bg-primary/10" : ""
+                    } ${col.isPast ? "opacity-50" : ""}`}
+                  >
+                    <div className="text-xs font-medium">{col.label}</div>
+                    <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
+                  </div>
+                ))}
+                {/* Header row - Grade column */}
+                <div className="sticky right-0 z-50 bg-background dark:bg-background p-2 flex items-center justify-center border-b border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                  <span className="text-xs font-medium text-muted-foreground">Grade</span>
+                </div>
+
+                {/* Summary row - Habit column */}
+                <div className="sticky left-0 z-50 bg-muted dark:bg-muted p-1.5 flex items-center border-b shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                  <span className="text-xs text-muted-foreground truncate">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
+                </div>
+                {/* Summary row - Date columns */}
+                {columns.map((col) => {
+                  const stats = columnStats[col.key];
+                  const percentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
+                  return (
+                    <div
+                      key={`summary-${col.key}`}
+                      className={`p-1 flex items-center justify-center border-b bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                    >
+                      {stats?.total > 0 && (
+                        <GradeBadge percentage={percentage} />
+                      )}
+                    </div>
+                  );
+                })}
+                {/* Summary row - Grade column */}
+                <div className="sticky right-0 z-50 bg-muted dark:bg-muted p-1.5 border-b border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" />
+
+                {/* Habit rows */}
+                {filteredHabits.map((habit) => {
+                  const category = categories.find((c) => c.id === habit.categoryId);
+                  const stats = habitStats[habit.id];
+                  const percentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
+
+                  return (
+                    <Fragment key={habit.id}>
+                      {/* Habit name cell */}
+                      <div
+                        className="sticky left-0 z-30 bg-background dark:bg-background p-1 flex items-center border-b shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)] group"
+                      >
+                        <div className="flex items-center gap-1 min-w-0 w-full">
+                          {category && (
+                            <div
+                              className="w-0.5 h-4 rounded-full flex-shrink-0"
+                              style={{ backgroundColor: category.color }}
+                            />
+                          )}
+                          <span className="text-xs flex-shrink-0">{habit.emoji}</span>
+                          <p className="font-medium text-[10px] leading-tight truncate flex-1 min-w-0">{habit.title}</p>
+                        </div>
+                      </div>
+                      {/* Checkbox cells */}
                       {columns.map((col) => {
-                        const stats = columnStats[col.key];
-                        const percentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
+                        const isCompleted = getCompletionStatus(habit.id, col.key);
                         return (
-                          <td
-                            key={col.key}
-                            className={`p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                          <div
+                            key={`cell-${habit.id}-${col.key}`}
+                            className={`flex items-center justify-center border-b bg-card ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
                           >
-                            {stats?.total > 0 && (
-                              <GradeBadge percentage={percentage} />
-                            )}
-                          </td>
+                            <Checkbox
+                              checked={isCompleted}
+                              onCheckedChange={() => handleToggleCompletion(habit.id, col.key)}
+                              className="h-4 w-4"
+                              data-testid={`checkbox-${habit.id}-${col.key}`}
+                            />
+                          </div>
                         );
                       })}
-                      <td className="sticky right-0 z-50 bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" />
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {filteredHabits.map((habit) => {
-                      const category = categories.find((c) => c.id === habit.categoryId);
-                      const stats = habitStats[habit.id];
-                      const percentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
-
-                      return (
-                        <tr key={habit.id} className="border-b group">
-                          <td className="sticky left-0 z-30 bg-background dark:bg-background p-1.5 w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
-                            <div className="flex items-center gap-1.5">
-                              {category && (
-                                <div
-                                  className="w-0.5 h-6 rounded-full flex-shrink-0"
-                                  style={{ backgroundColor: category.color }}
-                                />
-                              )}
-                              <span className="text-sm flex-shrink-0">{habit.emoji}</span>
-                              <div className="flex-1 min-w-0">
-                                <p className="font-medium text-xs leading-tight break-words">{habit.title}</p>
-                                {category && (
-                                  <p className="text-[10px] text-muted-foreground truncate">{category.name}</p>
-                                )}
-                              </div>
-                              <div className="hidden sm:flex items-center gap-0.5 invisible group-hover:visible flex-shrink-0">
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6"
-                                  onClick={() => handleEditHabit(habit)}
-                                  data-testid={`button-edit-habit-${habit.id}`}
-                                >
-                                  <Edit2 className="h-3 w-3" />
-                                </Button>
-                                <Button
-                                  variant="ghost"
-                                  size="icon"
-                                  className="h-6 w-6 text-destructive"
-                                  onClick={() => setDeletingHabit(habit)}
-                                  data-testid={`button-delete-habit-${habit.id}`}
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                </Button>
-                              </div>
-                            </div>
-                          </td>
-                          {columns.map((col) => {
-                            const isCompleted = getCompletionStatus(habit.id, col.key);
-                            return (
-                              <td
-                                key={col.key}
-                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
-                              >
-                                <Checkbox
-                                  checked={isCompleted}
-                                  onCheckedChange={() => handleToggleCompletion(habit.id, col.key)}
-                                  className="mx-auto h-4 w-4"
-                                  data-testid={`checkbox-${habit.id}-${col.key}`}
-                                />
-                              </td>
-                            );
-                          })}
-                          <td className="sticky right-0 z-30 bg-background dark:bg-background p-1.5 text-center border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
-                            <GradeDisplay percentage={percentage} size="sm" showPercentage={false} />
-                            <span className="text-[10px] text-muted-foreground">{percentage}%</span>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                      {/* Grade cell */}
+                      <div 
+                        key={`grade-${habit.id}`}
+                        className="sticky right-0 z-30 bg-background dark:bg-background p-1 flex flex-col items-center justify-center border-b border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]"
+                      >
+                        <GradeDisplay percentage={percentage} size="sm" showPercentage={false} />
+                        <span className="text-[10px] text-muted-foreground">{percentage}%</span>
+                      </div>
+                    </Fragment>
+                  );
+                })}
               </div>
             </div>
           )}
