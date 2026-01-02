@@ -163,7 +163,9 @@ function GlobalFAB() {
 
   return (
     <>
-      <FloatingActionButton onClick={() => setIsHabitDialogOpen(true)} />
+      {!isHabitDialogOpen && (
+        <FloatingActionButton onClick={() => setIsHabitDialogOpen(true)} />
+      )}
       <HabitFormDialog
         open={isHabitDialogOpen}
         onOpenChange={setIsHabitDialogOpen}

@@ -14,7 +14,9 @@ import {
   calculatePercentage,
   getWeekNumber,
   getMonthName,
+  applyCurve,
 } from "@/lib/gradeUtils";
+import type { User } from "@shared/models/auth";
 import { Edit2, Trash2, ChevronLeft, ChevronRight } from "lucide-react";
 import {
   AlertDialog,
@@ -35,6 +37,31 @@ interface HabitGridPageProps {
   title: string;
 }
 
+function getColumnCountForWidth(width: number, type: HabitType): number {
+  if (width < 480) return type === "daily" ? 3 : 4;
+  if (width < 768) return type === "daily" ? 5 : 6;
+  if (width < 1024) return type === "daily" ? 7 : 8;
+  return type === "daily" ? 14 : 12;
+}
+
+function useResponsiveColumnCount(type: HabitType): number {
+  const [columnCount, setColumnCount] = useState(() => {
+    if (typeof window === "undefined") return 7;
+    return getColumnCountForWidth(window.innerWidth, type);
+  });
+
+  useEffect(() => {
+    const handleResize = () => {
+      setColumnCount(getColumnCountForWidth(window.innerWidth, type));
+    };
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => window.removeEventListener("resize", handleResize);
+  }, [type]);
+
+  return columnCount;
+}
+
 export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   const { toast } = useToast();
   const { selectedYear } = useYear();
@@ -42,6 +69,14 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   const [deletingHabit, setDeletingHabit] = useState<Habit | null>(null);
   const [offset, setOffset] = useState(0);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const visibleCount = useResponsiveColumnCount(type);
+
+  const { data: userProfile } = useQuery<User>({
+    queryKey: ["/api/auth/user"],
+  });
+
+  const curveEnabled = userProfile?.curveEnabled ?? false;
+  const curveValue = userProfile?.curveValue ?? 0;
 
   const today = new Date();
   const currentYear = today.getFullYear();
@@ -111,7 +146,6 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   // Generate date columns based on type - bounded by selected year (Jan 1 - Dec 31)
   const columns = useMemo(() => {
     const cols: { key: string; label: string; subLabel: string; isCurrent: boolean; isPast: boolean }[] = [];
-    const visibleCount = type === "daily" ? 14 : type === "weekly" ? 12 : 12;
     const todayKey = formatDateKey(today);
     const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
     const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
@@ -223,7 +257,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     }
 
     return cols;
-  }, [type, offset, today, currentYear, selectedYear, isCurrentYear]);
+  }, [type, offset, today, currentYear, selectedYear, isCurrentYear, visibleCount]);
 
   // Filter habits by type
   const filteredHabits = useMemo(() => {
@@ -399,18 +433,22 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
               </p>
             </div>
           ) : (
-            <div className="h-full overflow-x-auto overflow-y-auto" ref={scrollRef}>
+            <div 
+              className="h-full overflow-x-auto overflow-y-auto" 
+              ref={scrollRef}
+              style={{ "--header-row-height": "41px" } as React.CSSProperties}
+            >
               <div className="min-w-max relative">
                 <table className="w-full border-collapse">
-                  <thead className="sticky top-0 z-30 bg-card">
+                  <thead className="bg-card">
                     <tr className="border-b bg-card">
-                      <th className="sticky left-0 z-50 bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <th className="sticky left-0 top-0 z-50 bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Habit</span>
                       </th>
                       {columns.map((col) => (
                         <th
                           key={col.key}
-                          className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${
+                          className={`sticky top-0 z-40 p-1 text-center w-[36px] md:w-[40px] bg-card ${
                             col.isCurrent ? "bg-primary/10" : ""
                           } ${col.isPast ? "opacity-50" : ""}`}
                         >
@@ -418,21 +456,23 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
                         </th>
                       ))}
-                      <th className="sticky right-0 z-50 bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <th className="sticky right-0 top-0 z-50 bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Grade</span>
                       </th>
                     </tr>
                     <tr className="border-b bg-muted dark:bg-muted">
-                      <td className="sticky left-0 z-50 bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <td className="sticky left-0 z-50 bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]" style={{ top: "var(--header-row-height)" }}>
                         <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
                       </td>
                       {columns.map((col) => {
                         const stats = columnStats[col.key];
-                        const percentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
+                        const rawPercentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
+                        const percentage = applyCurve(rawPercentage, curveEnabled, curveValue);
                         return (
                           <td
                             key={col.key}
-                            className={`p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                            className={`sticky z-40 p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                            style={{ top: "var(--header-row-height)" }}
                           >
                             {stats?.total > 0 && (
                               <GradeBadge percentage={percentage} />
@@ -440,14 +480,15 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           </td>
                         );
                       })}
-                      <td className="sticky right-0 z-50 bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" />
+                      <td className="sticky right-0 z-50 bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" style={{ top: "var(--header-row-height)" }} />
                     </tr>
                   </thead>
                   <tbody>
                     {filteredHabits.map((habit) => {
                       const category = categories.find((c) => c.id === habit.categoryId);
                       const stats = habitStats[habit.id];
-                      const percentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
+                      const rawPercentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
+                      const percentage = applyCurve(rawPercentage, curveEnabled, curveValue);
 
                       return (
                         <tr key={habit.id} className="border-b group">
@@ -493,12 +534,13 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                             return (
                               <td
                                 key={col.key}
-                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card cursor-pointer hover-elevate ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                                onClick={() => handleToggleCompletion(habit.id, col.key)}
                               >
                                 <Checkbox
                                   checked={isCompleted}
-                                  onCheckedChange={() => handleToggleCompletion(habit.id, col.key)}
-                                  className="mx-auto h-4 w-4"
+                                  onCheckedChange={() => {}}
+                                  className="mx-auto h-4 w-4 pointer-events-none"
                                   data-testid={`checkbox-${habit.id}-${col.key}`}
                                 />
                               </td>

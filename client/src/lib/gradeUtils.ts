@@ -101,3 +101,9 @@ export function getMonthName(monthIndex: number): string {
 export function formatShortDate(date: Date): string {
   return `${getMonthName(date.getMonth())} ${date.getDate()}`;
 }
+
+export function applyCurve(percentage: number, curveEnabled: boolean, curveValue: number): number {
+  if (!curveEnabled || curveValue === 0) return percentage;
+  const adjusted = Math.round(percentage * (1 + curveValue / 100));
+  return Math.max(0, Math.min(100, adjusted));
+}
