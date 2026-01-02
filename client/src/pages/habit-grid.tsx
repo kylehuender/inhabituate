@@ -482,7 +482,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                             col.isCurrent ? "bg-primary/10" : ""
                           }`}
                         >
-                          <div className={`text-xs font-medium ${col.isPast ? "text-muted-foreground" : ""}`}>{col.label}</div>
+                          <div className="text-muted-foreground font-bold text-[14px]">{col.label}</div>
                           <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
                         </th>
                       ))}
