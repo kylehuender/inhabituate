@@ -403,28 +403,28 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
             <ScrollArea className="h-full" ref={scrollRef}>
               <div className="min-w-max">
                 <table className="w-full border-collapse">
-                  <thead>
+                  <thead className="sticky top-0 z-30">
                     <tr className="border-b">
-                      <th className="sticky left-0 z-20 bg-card p-3 text-left min-w-[140px] max-w-[220px]">
-                        <span className="text-sm font-medium text-muted-foreground">Habit</span>
+                      <th className="sticky left-0 z-40 bg-card p-2 text-left w-[100px] sm:w-[140px] md:w-[180px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">
+                        <span className="text-xs font-medium text-muted-foreground">Habit</span>
                       </th>
                       {columns.map((col) => (
                         <th
                           key={col.key}
-                          className={`p-2 text-center min-w-[60px] ${
+                          className={`p-1.5 text-center min-w-[44px] ${
                             col.isCurrent ? "bg-primary/10" : ""
                           } ${col.isPast ? "opacity-50" : ""}`}
                         >
-                          <div className="text-sm font-medium">{col.label}</div>
-                          <div className="text-xs text-muted-foreground">{col.subLabel}</div>
+                          <div className="text-xs font-medium">{col.label}</div>
+                          <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
                         </th>
                       ))}
-                      <th className="sticky right-0 z-20 bg-card p-3 text-center min-w-[80px] border-l">
-                        <span className="text-sm font-medium text-muted-foreground">Grade</span>
+                      <th className="sticky right-0 z-40 bg-card p-2 text-center w-[60px] border-l shadow-[-2px_0_4px_-2px_rgba(0,0,0,0.1)]">
+                        <span className="text-xs font-medium text-muted-foreground">Grade</span>
                       </th>
                     </tr>
-                    <tr className="border-b bg-muted/30">
-                      <td className="sticky left-0 z-20 bg-muted/30 p-2 text-sm text-muted-foreground min-w-[140px] max-w-[220px]">
+                    <tr className="border-b bg-muted/50">
+                      <td className="sticky left-0 z-40 bg-muted/50 p-1.5 text-xs text-muted-foreground w-[100px] sm:w-[140px] md:w-[180px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">
                         <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
                       </td>
                       {columns.map((col) => {
@@ -433,7 +433,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                         return (
                           <td
                             key={col.key}
-                            className={`p-2 text-center ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                            className={`p-1.5 text-center ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
                           >
                             {stats?.total > 0 && (
                               <GradeBadge percentage={percentage} />
@@ -441,7 +441,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           </td>
                         );
                       })}
-                      <td className="sticky right-0 z-20 bg-muted/30 p-2 border-l" />
+                      <td className="sticky right-0 z-40 bg-muted/50 p-1.5 border-l shadow-[-2px_0_4px_-2px_rgba(0,0,0,0.1)]" />
                     </tr>
                   </thead>
                   <tbody>
@@ -452,38 +452,39 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
 
                       return (
                         <tr key={habit.id} className="border-b hover:bg-muted/30 group">
-                          <td className="sticky left-0 z-10 bg-card p-2 group-hover:bg-muted/30 min-w-[140px] max-w-[220px]">
-                            <div className="flex items-start gap-2">
+                          <td className="sticky left-0 z-20 bg-card p-1.5 group-hover:bg-muted/30 w-[100px] sm:w-[140px] md:w-[180px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">
+                            <div className="flex items-center gap-1.5">
                               {category && (
                                 <div
-                                  className="w-1 min-h-[32px] h-full rounded-full flex-shrink-0 self-stretch"
+                                  className="w-0.5 h-6 rounded-full flex-shrink-0"
                                   style={{ backgroundColor: category.color }}
                                 />
                               )}
-                              <span className="text-lg flex-shrink-0 mt-0.5">{habit.emoji}</span>
+                              <span className="text-sm flex-shrink-0">{habit.emoji}</span>
                               <div className="flex-1 min-w-0">
-                                <p className="font-medium text-sm leading-tight break-words">{habit.title}</p>
+                                <p className="font-medium text-xs leading-tight truncate">{habit.title}</p>
                                 {category && (
-                                  <p className="text-xs text-muted-foreground truncate">{category.name}</p>
+                                  <p className="text-[10px] text-muted-foreground truncate">{category.name}</p>
                                 )}
                               </div>
-                              <div className="flex items-center gap-1 invisible group-hover:visible flex-shrink-0">
+                              <div className="hidden sm:flex items-center gap-0.5 invisible group-hover:visible flex-shrink-0">
                                 <Button
                                   variant="ghost"
                                   size="icon"
+                                  className="h-6 w-6"
                                   onClick={() => handleEditHabit(habit)}
                                   data-testid={`button-edit-habit-${habit.id}`}
                                 >
-                                  <Edit2 className="h-4 w-4" />
+                                  <Edit2 className="h-3 w-3" />
                                 </Button>
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  className="text-destructive"
+                                  className="h-6 w-6 text-destructive"
                                   onClick={() => setDeletingHabit(habit)}
                                   data-testid={`button-delete-habit-${habit.id}`}
                                 >
-                                  <Trash2 className="h-4 w-4" />
+                                  <Trash2 className="h-3 w-3" />
                                 </Button>
                               </div>
                             </div>
@@ -493,20 +494,20 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                             return (
                               <td
                                 key={col.key}
-                                className={`p-2 text-center ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                                className={`p-1 text-center ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
                               >
                                 <Checkbox
                                   checked={isCompleted}
                                   onCheckedChange={() => handleToggleCompletion(habit.id, col.key)}
-                                  className="mx-auto"
+                                  className="mx-auto h-4 w-4"
                                   data-testid={`checkbox-${habit.id}-${col.key}`}
                                 />
                               </td>
                             );
                           })}
-                          <td className="sticky right-0 z-10 bg-card p-3 text-center border-l group-hover:bg-muted/30">
+                          <td className="sticky right-0 z-20 bg-card p-1.5 text-center border-l group-hover:bg-muted/30 w-[60px] shadow-[-2px_0_4px_-2px_rgba(0,0,0,0.1)]">
                             <GradeDisplay percentage={percentage} size="sm" showPercentage={false} />
-                            <span className="text-xs text-muted-foreground">{percentage}%</span>
+                            <span className="text-[10px] text-muted-foreground">{percentage}%</span>
                           </td>
                         </tr>
                       );
