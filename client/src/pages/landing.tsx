@@ -10,8 +10,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useToast } from "@/hooks/use-toast";
 import { CheckCircle2, BarChart3, Calendar, Target, Loader2 } from "lucide-react";
 import { SiReplit } from "react-icons/si";
-import inhabitLogo from "@assets/InHabit_Logo_1767380616146.png";
-import inhabitLogoInvert from "@assets/InHabit_Logo_Invert_1767382653294.png";
+import inhabitLogo from "@assets/InHabituate_Logo_1767385478384.png";
+import inhabitLogoInvert from "@assets/InHabituate_Logo_(Inverted)_1767385455689.png";
 
 export default function LandingPage() {
   const { toast } = useToast();

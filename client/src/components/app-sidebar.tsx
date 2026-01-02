@@ -17,8 +17,8 @@ import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
 import { CircularGradeChart } from "@/components/circular-grade-chart";
 import { useEffect, useState } from "react";
-import inhabitLogo from "@assets/InHabit_Logo_1767380616146.png";
-import inhabitLogoInvert from "@assets/InHabit_Logo_Invert_1767382653294.png";
+import inhabitLogo from "@assets/InHabituate_Logo_1767385478384.png";
+import inhabitLogoInvert from "@assets/InHabituate_Logo_(Inverted)_1767385455689.png";
 
 const menuItems = [
   { title: "Overview", url: "/", icon: Home },
