@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef, useEffect } from "react";
+import { useMemo, useState, useRef, useEffect, useLayoutEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -38,10 +38,10 @@ interface HabitGridPageProps {
 }
 
 function getColumnCountForWidth(width: number, type: HabitType): number {
-  if (width < 480) return type === "daily" ? 3 : 4;
-  if (width < 768) return type === "daily" ? 5 : 6;
-  if (width < 1024) return type === "daily" ? 7 : 8;
-  return type === "daily" ? 14 : 12;
+  if (width < 480) return type === "daily" ? 3 : 3;
+  if (width < 768) return type === "daily" ? 7 : 6;
+  if (width < 1024) return type === "daily" ? 9 : 8;
+  return type === "daily" ? 12 : 12;
 }
 
 function useResponsiveColumnCount(type: HabitType): number {
@@ -68,8 +68,26 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [deletingHabit, setDeletingHabit] = useState<Habit | null>(null);
   const [offset, setOffset] = useState(0);
+  const [headerHeight, setHeaderHeight] = useState(41);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const headerRowRef = useRef<HTMLTableRowElement>(null);
   const visibleCount = useResponsiveColumnCount(type);
+
+  useLayoutEffect(() => {
+    const headerRow = headerRowRef.current;
+    if (!headerRow) return;
+
+    const updateHeight = () => {
+      setHeaderHeight(headerRow.getBoundingClientRect().height);
+    };
+
+    updateHeight();
+    
+    const resizeObserver = new ResizeObserver(updateHeight);
+    resizeObserver.observe(headerRow);
+
+    return () => resizeObserver.disconnect();
+  }, []);
 
   const { data: userProfile } = useQuery<User>({
     queryKey: ["/api/auth/user"],
@@ -143,44 +161,43 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     },
   });
 
-  // Generate date columns based on type - bounded by selected year (Jan 1 - Dec 31)
+  // Generate date columns based on type - always returns exactly visibleCount columns
   const columns = useMemo(() => {
     const cols: { key: string; label: string; subLabel: string; isCurrent: boolean; isPast: boolean }[] = [];
     const todayKey = formatDateKey(today);
     const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
     const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
-    
-    // Year boundaries
-    const yearStart = new Date(selectedYear, 0, 1);
-    const yearEnd = new Date(selectedYear, 11, 31);
 
     if (type === "daily") {
-      // For current year: center around today with offset
-      // For past year: show from Dec 31 going backwards
-      // For future year: show from Jan 1 going forwards
-      let baseDate: Date;
+      // Calculate total days in the year
+      const yearStart = new Date(selectedYear, 0, 1);
+      const yearEnd = new Date(selectedYear, 11, 31);
+      const totalDays = Math.ceil((yearEnd.getTime() - yearStart.getTime()) / (1000 * 60 * 60 * 24)) + 1;
+      
+      // Calculate base index (0-indexed from Jan 1)
+      let baseIndex: number;
       if (isCurrentYear) {
-        baseDate = new Date(today);
-        baseDate.setDate(baseDate.getDate() - offset);
+        const dayOfYear = Math.ceil((today.getTime() - yearStart.getTime()) / (1000 * 60 * 60 * 24));
+        baseIndex = dayOfYear - offset;
       } else if (selectedYear < currentYear) {
-        baseDate = new Date(yearEnd);
-        baseDate.setDate(baseDate.getDate() - offset);
+        baseIndex = totalDays - 1 - offset;
       } else {
-        baseDate = new Date(yearStart);
-        baseDate.setDate(baseDate.getDate() + offset);
+        baseIndex = offset;
       }
       
-      // Clamp base date to year boundaries
-      if (baseDate < yearStart) baseDate = new Date(yearStart);
-      if (baseDate > yearEnd) baseDate = new Date(yearEnd);
+      // Calculate window start (center the window around baseIndex)
+      let windowStart = baseIndex - Math.floor(visibleCount / 2);
       
-      // Generate columns from baseDate
+      // Clamp window to stay within year bounds
+      windowStart = Math.max(0, Math.min(totalDays - visibleCount, windowStart));
+      
+      // Generate exactly visibleCount columns
       for (let i = 0; i < visibleCount; i++) {
-        const date = new Date(baseDate);
-        date.setDate(date.getDate() + i - Math.floor(visibleCount / 2));
+        const dayIndex = windowStart + i;
+        if (dayIndex < 0 || dayIndex >= totalDays) continue;
         
-        // Only include if within selected year
-        if (date.getFullYear() !== selectedYear) continue;
+        const date = new Date(yearStart);
+        date.setDate(date.getDate() + dayIndex);
         
         const key = formatDateKey(date);
         const isCurrent = key === todayKey && isCurrentYear;
@@ -194,25 +211,30 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
         });
       }
     } else if (type === "weekly") {
-      // Calculate reference week number
-      let refWeek: number;
+      const totalWeeks = 52;
+      
+      // Calculate base week (1-indexed)
+      let baseWeek: number;
       if (isCurrentYear) {
-        refWeek = getWeekNumber(today) - offset;
+        baseWeek = getWeekNumber(today) - offset;
       } else if (selectedYear < currentYear) {
-        refWeek = 52 - offset;
+        baseWeek = totalWeeks - offset;
       } else {
-        refWeek = 1 + offset;
+        baseWeek = 1 + offset;
       }
       
-      // Clamp to 1-52
-      refWeek = Math.max(1, Math.min(52, refWeek));
+      // Calculate window start (0-indexed for calculation, then convert to 1-indexed)
+      let windowStart = baseWeek - 1 - Math.floor(visibleCount / 2);
       
-      // Generate weeks centered around reference
+      // Clamp window to stay within bounds
+      windowStart = Math.max(0, Math.min(totalWeeks - visibleCount, windowStart));
+      
+      // Generate exactly visibleCount columns
       for (let i = 0; i < visibleCount; i++) {
-        const weekNum = refWeek + i - Math.floor(visibleCount / 2);
+        const weekIndex = windowStart + i;
+        if (weekIndex < 0 || weekIndex >= totalWeeks) continue;
         
-        if (weekNum < 1 || weekNum > 52) continue;
-        
+        const weekNum = weekIndex + 1;
         const key = `${selectedYear}-W${weekNum.toString().padStart(2, "0")}`;
         const isCurrent = key === currentWeekKey && isCurrentYear;
         const isPast = isCurrentYear ? key < currentWeekKey : selectedYear < currentYear;
@@ -225,30 +247,35 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
         });
       }
     } else {
-      // Monthly: 12 months in a year, show them all or centered around reference
-      let refMonth: number;
+      const totalMonths = 12;
+      
+      // Calculate base month (0-indexed)
+      let baseMonth: number;
       if (isCurrentYear) {
-        refMonth = today.getMonth() - offset;
+        baseMonth = today.getMonth() - offset;
       } else if (selectedYear < currentYear) {
-        refMonth = 11 - offset;
+        baseMonth = 11 - offset;
       } else {
-        refMonth = 0 + offset;
+        baseMonth = offset;
       }
       
-      // Clamp to 0-11
-      refMonth = Math.max(0, Math.min(11, refMonth));
+      // Calculate window start
+      let windowStart = baseMonth - Math.floor(visibleCount / 2);
       
+      // Clamp window to stay within bounds
+      windowStart = Math.max(0, Math.min(totalMonths - visibleCount, windowStart));
+      
+      // Generate exactly visibleCount columns
       for (let i = 0; i < visibleCount; i++) {
-        const month = refMonth + i - Math.floor(visibleCount / 2);
+        const monthIndex = windowStart + i;
+        if (monthIndex < 0 || monthIndex >= totalMonths) continue;
         
-        if (month < 0 || month > 11) continue;
-        
-        const key = `${selectedYear}-${(month + 1).toString().padStart(2, "0")}`;
+        const key = `${selectedYear}-${(monthIndex + 1).toString().padStart(2, "0")}`;
         const isCurrent = key === currentMonthKey && isCurrentYear;
         const isPast = isCurrentYear ? key < currentMonthKey : selectedYear < currentYear;
         cols.push({
           key,
-          label: getMonthName(month),
+          label: getMonthName(monthIndex),
           subLabel: selectedYear.toString(),
           isCurrent,
           isPast,
@@ -436,19 +463,18 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
             <div 
               className="h-full overflow-x-auto overflow-y-auto" 
               ref={scrollRef}
-              style={{ "--header-row-height": "41px" } as React.CSSProperties}
             >
               <div className="min-w-max relative">
                 <table className="w-full border-collapse">
                   <thead className="bg-card">
-                    <tr className="border-b bg-card">
-                      <th className="sticky left-0 top-0 z-50 bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                    <tr ref={headerRowRef} className="border-b bg-card">
+                      <th className="sticky left-0 top-0 z-[60] bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Habit</span>
                       </th>
                       {columns.map((col) => (
                         <th
                           key={col.key}
-                          className={`sticky top-0 z-40 p-1 text-center w-[36px] md:w-[40px] bg-card ${
+                          className={`sticky top-0 z-[50] p-1 text-center w-[36px] md:w-[40px] bg-card ${
                             col.isCurrent ? "bg-primary/10" : ""
                           } ${col.isPast ? "opacity-50" : ""}`}
                         >
@@ -456,12 +482,12 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
                         </th>
                       ))}
-                      <th className="sticky right-0 top-0 z-50 bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                      <th className="sticky right-0 top-0 z-[60] bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Grade</span>
                       </th>
                     </tr>
                     <tr className="border-b bg-muted dark:bg-muted">
-                      <td className="sticky left-0 z-50 bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]" style={{ top: "var(--header-row-height)" }}>
+                      <td className="sticky left-0 z-[60] bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]" style={{ top: `${headerHeight}px` }}>
                         <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
                       </td>
                       {columns.map((col) => {
@@ -471,8 +497,8 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                         return (
                           <td
                             key={col.key}
-                            className={`sticky z-40 p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
-                            style={{ top: "var(--header-row-height)" }}
+                            className={`sticky z-[50] p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                            style={{ top: `${headerHeight}px` }}
                           >
                             {stats?.total > 0 && (
                               <GradeBadge percentage={percentage} />
@@ -480,7 +506,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           </td>
                         );
                       })}
-                      <td className="sticky right-0 z-50 bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" style={{ top: "var(--header-row-height)" }} />
+                      <td className="sticky right-0 z-[60] bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" style={{ top: `${headerHeight}px` }} />
                     </tr>
                   </thead>
                   <tbody>
@@ -492,7 +518,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
 
                       return (
                         <tr key={habit.id} className="border-b group">
-                          <td className="sticky left-0 z-30 bg-background dark:bg-background p-1.5 w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                          <td className="sticky left-0 z-[20] bg-background dark:bg-background p-1.5 w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                             <div className="flex items-center gap-1.5">
                               {category && (
                                 <div
@@ -546,7 +572,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                               </td>
                             );
                           })}
-                          <td className="sticky right-0 z-30 bg-background dark:bg-background p-1.5 text-center border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
+                          <td className="sticky right-0 z-[20] bg-background dark:bg-background p-1.5 text-center border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                             <GradeDisplay percentage={percentage} size="sm" showPercentage={false} />
                             <span className="text-[10px] text-muted-foreground">{percentage}%</span>
                           </td>
