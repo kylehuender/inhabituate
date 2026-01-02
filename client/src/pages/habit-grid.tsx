@@ -446,7 +446,6 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
           </Button>
         </div>
       </div>
-
       <Card className="flex-1 min-h-0 overflow-hidden">
         <CardContent className="p-0 h-full min-h-0">
           {habitsLoading ? (
@@ -532,7 +531,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                               )}
                               <span className="text-sm flex-shrink-0">{habit.emoji}</span>
                               <div className="flex-1 min-w-0">
-                                <p className="font-medium text-xs leading-tight break-words">{habit.title}</p>
+                                <p className="break-words text-[14px] font-bold">{habit.title}</p>
                                 {category && (
                                   <p className="text-[10px] text-muted-foreground truncate">{category.name}</p>
                                 )}
@@ -628,7 +627,6 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
           )}
         </CardContent>
       </Card>
-
       <HabitFormDialog
         open={!!editingHabit}
         onOpenChange={(open) => {
@@ -641,7 +639,6 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
         habit={editingHabit}
         isLoading={updateHabitMutation.isPending}
       />
-
       <AlertDialog open={!!deletingHabit} onOpenChange={() => setDeletingHabit(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
