@@ -1,4 +1,4 @@
-import { useMemo, useState, useRef } from "react";
+import { useMemo, useState, useRef, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,6 +9,7 @@ import { GradeBadge, GradeDisplay } from "@/components/grade-display";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useYear } from "@/components/year-provider";
 import {
   formatDateKey,
   calculatePercentage,
@@ -37,6 +38,7 @@ interface HabitGridPageProps {
 
 export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   const { toast } = useToast();
+  const { selectedYear } = useYear();
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
   const [deletingHabit, setDeletingHabit] = useState<Habit | null>(null);
   const [offset, setOffset] = useState(0);
@@ -44,6 +46,11 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
 
   const today = new Date();
   const currentYear = today.getFullYear();
+  const isCurrentYear = selectedYear === currentYear;
+
+  useEffect(() => {
+    setOffset(0);
+  }, [selectedYear]);
 
   const { data: habits, isLoading: habitsLoading } = useQuery<HabitWithCompletions[]>({
     queryKey: ["/api/habits"],
@@ -59,7 +66,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      queryClient.invalidateQueries({ predicate: (query) => 
+        query.queryKey[0] === "/api/stats/overall" 
+      });
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to update habit", variant: "destructive" });
@@ -72,7 +81,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      queryClient.invalidateQueries({ predicate: (query) => 
+        query.queryKey[0] === "/api/stats/overall" 
+      });
       setEditingHabit(null);
       toast({ title: "Success", description: "Habit updated successfully" });
     },
@@ -87,7 +98,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      queryClient.invalidateQueries({ predicate: (query) => 
+        query.queryKey[0] === "/api/stats/overall" 
+      });
       setDeletingHabit(null);
       toast({ title: "Success", description: "Habit deleted successfully" });
     },
@@ -96,21 +109,33 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     },
   });
 
-  // Generate date columns based on type
+  // Generate date columns based on type - bounded by selected year
   const columns = useMemo(() => {
     const cols: { key: string; label: string; subLabel: string; isCurrent: boolean; isPast: boolean }[] = [];
     const visibleCount = type === "daily" ? 14 : type === "weekly" ? 12 : 12;
     const todayKey = formatDateKey(today);
     const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
     const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
+    
+    // Calculate reference point for selected year
+    // For current year, use today. For past years, use Dec 31. For future years, use Jan 1.
+    const yearRefDate = isCurrentYear 
+      ? today 
+      : selectedYear < currentYear 
+        ? new Date(selectedYear, 11, 31) 
+        : new Date(selectedYear, 0, 1);
 
     if (type === "daily") {
       for (let i = 0; i < visibleCount; i++) {
-        const date = new Date(today);
+        const date = new Date(yearRefDate);
         date.setDate(date.getDate() - offset + i - 1);
+        
+        // Skip if outside selected year
+        if (date.getFullYear() !== selectedYear) continue;
+        
         const key = formatDateKey(date);
-        const isCurrent = key === todayKey;
-        const isPast = key < todayKey;
+        const isCurrent = key === todayKey && isCurrentYear;
+        const isPast = isCurrentYear ? key < todayKey : true;
         cols.push({
           key,
           label: date.getDate().toString(),
@@ -122,16 +147,20 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     } else if (type === "weekly") {
       for (let i = 0; i < visibleCount; i++) {
         const weekOffset = -offset + i - 1;
-        const weekDate = new Date(today);
+        const weekDate = new Date(yearRefDate);
         weekDate.setDate(weekDate.getDate() + weekOffset * 7);
+        
+        // Skip if outside selected year
+        if (weekDate.getFullYear() !== selectedYear) continue;
+        
         const weekNum = getWeekNumber(weekDate);
-        const key = `${weekDate.getFullYear()}-W${weekNum.toString().padStart(2, "0")}`;
-        const isCurrent = key === currentWeekKey;
-        const isPast = key < currentWeekKey;
+        const key = `${selectedYear}-W${weekNum.toString().padStart(2, "0")}`;
+        const isCurrent = key === currentWeekKey && isCurrentYear;
+        const isPast = isCurrentYear ? key < currentWeekKey : true;
         cols.push({
           key,
           label: `W${weekNum}`,
-          subLabel: weekDate.getFullYear().toString(),
+          subLabel: selectedYear.toString(),
           isCurrent,
           isPast,
         });
@@ -139,14 +168,19 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     } else {
       for (let i = 0; i < visibleCount; i++) {
         const monthOffset = -offset + i - 1;
-        const monthDate = new Date(currentYear, today.getMonth() + monthOffset, 1);
-        const key = `${monthDate.getFullYear()}-${(monthDate.getMonth() + 1).toString().padStart(2, "0")}`;
-        const isCurrent = key === currentMonthKey;
-        const isPast = key < currentMonthKey;
+        const refMonth = isCurrentYear ? today.getMonth() : (selectedYear < currentYear ? 11 : 0);
+        const monthDate = new Date(selectedYear, refMonth + monthOffset, 1);
+        
+        // Skip if outside selected year
+        if (monthDate.getFullYear() !== selectedYear) continue;
+        
+        const key = `${selectedYear}-${(monthDate.getMonth() + 1).toString().padStart(2, "0")}`;
+        const isCurrent = key === currentMonthKey && isCurrentYear;
+        const isPast = isCurrentYear ? key < currentMonthKey : true;
         cols.push({
           key,
           label: getMonthName(monthDate.getMonth()),
-          subLabel: monthDate.getFullYear().toString(),
+          subLabel: selectedYear.toString(),
           isCurrent,
           isPast,
         });
@@ -154,7 +188,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     }
 
     return cols;
-  }, [type, offset, today, currentYear]);
+  }, [type, offset, today, currentYear, selectedYear, isCurrentYear]);
 
   // Filter habits by type
   const filteredHabits = useMemo(() => {
@@ -186,8 +220,14 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   // Get today's date key for comparison
   const todayKey = formatDateKey(today);
 
-  // Helper to check if a column date is in the past or current (not future)
+  // Helper to check if a column date is in the past or current (not future) - within selected year
   const isDateKeyPastOrCurrent = (dateKey: string): boolean => {
+    // For past years, all dates are past
+    if (selectedYear < currentYear) return true;
+    // For future years, no dates are past
+    if (selectedYear > currentYear) return false;
+    
+    // Current year - compare with today
     if (type === "daily") {
       return dateKey <= todayKey;
     } else if (type === "weekly") {
@@ -197,6 +237,11 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
       const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
       return dateKey <= currentMonthKey;
     }
+  };
+
+  // Helper to check if a date key is within the selected year
+  const isInSelectedYear = (dateKey: string): boolean => {
+    return dateKey.startsWith(`${selectedYear}`);
   };
 
   // Helper to check if a column date is on or after habit creation
@@ -214,16 +259,18 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     }
   };
 
-  // Calculate habit stats (percentage for each habit - only count from createdAt to today)
+  // Calculate habit stats (percentage for each habit - only count within selected year)
   const habitStats = useMemo(() => {
     const stats: Record<string, { completed: number; total: number }> = {};
 
     filteredHabits.forEach((habit) => {
       const createdAt = habit.createdAt || todayKey;
       
-      // Only count columns that are: after creation AND not in the future
+      // Only count columns that are: after creation AND not in the future AND within selected year
       const validColumns = columns.filter((col) => 
-        isDateKeyAfterCreation(col.key, createdAt) && isDateKeyPastOrCurrent(col.key)
+        isDateKeyAfterCreation(col.key, createdAt) && 
+        isDateKeyPastOrCurrent(col.key) &&
+        isInSelectedYear(col.key)
       );
       
       const total = validColumns.length;
@@ -236,7 +283,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     });
 
     return stats;
-  }, [filteredHabits, columns, todayKey, type]);
+  }, [filteredHabits, columns, todayKey, type, selectedYear]);
 
   const getCompletionStatus = (habitId: string, dateKey: string): boolean => {
     const habit = filteredHabits.find((h) => h.id === habitId);

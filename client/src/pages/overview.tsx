@@ -8,15 +8,19 @@ import { FloatingActionButton } from "@/components/floating-action-button";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
+import { useYear } from "@/components/year-provider";
 import { formatDateKey, calculatePercentage } from "@/lib/gradeUtils";
 import { CheckCircle2 } from "lucide-react";
 import type { HabitWithCompletions, Category } from "@shared/schema";
 
 export default function OverviewPage() {
   const { toast } = useToast();
+  const { selectedYear } = useYear();
   const [isHabitDialogOpen, setIsHabitDialogOpen] = useState(false);
   const today = new Date();
   const todayKey = formatDateKey(today);
+  const currentYear = today.getFullYear();
+  const isCurrentYear = selectedYear === currentYear;
 
   const { data: habits, isLoading: habitsLoading } = useQuery<HabitWithCompletions[]>({
     queryKey: ["/api/habits"],
@@ -27,7 +31,12 @@ export default function OverviewPage() {
   });
 
   const { data: overallStats } = useQuery<{ percentage: number; totalCompleted: number; totalHabits: number }>({
-    queryKey: ["/api/stats/overall"],
+    queryKey: ["/api/stats/overall", selectedYear],
+    queryFn: async () => {
+      const res = await fetch(`/api/stats/overall?year=${selectedYear}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch stats");
+      return res.json();
+    },
   });
 
   const toggleCompletionMutation = useMutation({
@@ -36,7 +45,9 @@ export default function OverviewPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      queryClient.invalidateQueries({ predicate: (query) => 
+        query.queryKey[0] === "/api/stats/overall" 
+      });
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to update habit", variant: "destructive" });
@@ -49,7 +60,9 @@ export default function OverviewPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      queryClient.invalidateQueries({ predicate: (query) => 
+        query.queryKey[0] === "/api/stats/overall" 
+      });
       toast({ title: "Success", description: "Habit created successfully" });
     },
     onError: () => {
@@ -105,81 +118,103 @@ export default function OverviewPage() {
         </CardContent>
       </Card>
 
-      <div className="mb-6">
-        <h2 className="text-lg font-semibold" data-testid="text-today-date">{formatTodayDate()}</h2>
-        <p className="text-sm text-muted-foreground">
-          {todaysHabits.length > 0 
-            ? `${completedCount} of ${todaysHabits.length} habits completed (${todayPercentage}%)`
-            : "No daily habits yet. Create one to get started!"}
-        </p>
-      </div>
+      {isCurrentYear ? (
+        <>
+          <div className="mb-6">
+            <h2 className="text-lg font-semibold" data-testid="text-today-date">{formatTodayDate()}</h2>
+            <p className="text-sm text-muted-foreground">
+              {todaysHabits.length > 0 
+                ? `${completedCount} of ${todaysHabits.length} habits completed (${todayPercentage}%)`
+                : "No daily habits yet. Create one to get started!"}
+            </p>
+          </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Today&apos;s Habits</CardTitle>
-        </CardHeader>
-        <CardContent>
-          {habitsLoading ? (
-            <div className="space-y-4">
-              {[1, 2, 3].map((i) => (
-                <div key={i} className="flex items-center gap-4">
-                  <Skeleton className="h-5 w-5 rounded" />
-                  <Skeleton className="h-8 w-8 rounded-full" />
-                  <Skeleton className="h-4 flex-1" />
-                </div>
-              ))}
-            </div>
-          ) : allCompleted ? (
-            <div className="flex flex-col items-center py-12 text-center">
-              <CheckCircle2 className="h-16 w-16 text-emerald-500 mb-4" />
-              <h3 className="text-lg font-medium mb-2" data-testid="text-congrats">
-                Congratulations!
-              </h3>
-              <p className="text-muted-foreground">
-                You&apos;ve completed all of your habits today.
-              </p>
-            </div>
-          ) : todaysHabits.length === 0 ? (
-            <div className="flex flex-col items-center py-12 text-center">
-              <p className="text-muted-foreground mb-4">
-                No daily habits yet. Create your first habit to get started!
-              </p>
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {uncompletedHabits.map((habit) => {
-                const category = categories.find((c) => c.id === habit.categoryId);
-                return (
-                  <div
-                    key={habit.id}
-                    className="flex items-center gap-4 p-3 rounded-lg hover-elevate"
-                    data-testid={`habit-item-${habit.id}`}
-                  >
-                    <Checkbox
-                      checked={habit.isCompleted}
-                      onCheckedChange={() => handleToggleCompletion(habit.id, habit.isCompleted)}
-                      data-testid={`checkbox-habit-${habit.id}`}
-                    />
-                    <span className="text-2xl">{habit.emoji}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className="font-medium truncate">{habit.title}</p>
-                      {category && (
-                        <div className="flex items-center gap-1 mt-0.5">
-                          <div
-                            className="w-2 h-2 rounded-full"
-                            style={{ backgroundColor: category.color }}
-                          />
-                          <span className="text-xs text-muted-foreground">{category.name}</span>
-                        </div>
-                      )}
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Today&apos;s Habits</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {habitsLoading ? (
+                <div className="space-y-4">
+                  {[1, 2, 3].map((i) => (
+                    <div key={i} className="flex items-center gap-4">
+                      <Skeleton className="h-5 w-5 rounded" />
+                      <Skeleton className="h-8 w-8 rounded-full" />
+                      <Skeleton className="h-4 flex-1" />
                     </div>
-                  </div>
-                );
-              })}
+                  ))}
+                </div>
+              ) : allCompleted ? (
+                <div className="flex flex-col items-center py-12 text-center">
+                  <CheckCircle2 className="h-16 w-16 text-emerald-500 mb-4" />
+                  <h3 className="text-lg font-medium mb-2" data-testid="text-congrats">
+                    Congratulations!
+                  </h3>
+                  <p className="text-muted-foreground">
+                    You&apos;ve completed all of your habits today.
+                  </p>
+                </div>
+              ) : todaysHabits.length === 0 ? (
+                <div className="flex flex-col items-center py-12 text-center">
+                  <p className="text-muted-foreground mb-4">
+                    No daily habits yet. Create your first habit to get started!
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2">
+                  {uncompletedHabits.map((habit) => {
+                    const category = categories.find((c) => c.id === habit.categoryId);
+                    return (
+                      <div
+                        key={habit.id}
+                        className="flex items-center gap-4 p-3 rounded-lg hover-elevate"
+                        data-testid={`habit-item-${habit.id}`}
+                      >
+                        <Checkbox
+                          checked={habit.isCompleted}
+                          onCheckedChange={() => handleToggleCompletion(habit.id, habit.isCompleted)}
+                          data-testid={`checkbox-habit-${habit.id}`}
+                        />
+                        <span className="text-2xl">{habit.emoji}</span>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium truncate">{habit.title}</p>
+                          {category && (
+                            <div className="flex items-center gap-1 mt-0.5">
+                              <div
+                                className="w-2 h-2 rounded-full"
+                                style={{ backgroundColor: category.color }}
+                              />
+                              <span className="text-xs text-muted-foreground">{category.name}</span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      ) : (
+        <Card>
+          <CardContent className="p-8">
+            <div className="flex flex-col items-center text-center">
+              <h2 className="text-xl font-semibold mb-2" data-testid="text-year-view">
+                {selectedYear} Year Summary
+              </h2>
+              <p className="text-muted-foreground mb-4">
+                {selectedYear < currentYear 
+                  ? "Viewing historical data for this year"
+                  : "This year hasn't started yet"}
+              </p>
+              <p className="text-sm text-muted-foreground">
+                Use the habit grids to view detailed tracking data for {selectedYear}.
+              </p>
             </div>
-          )}
-        </CardContent>
-      </Card>
+          </CardContent>
+        </Card>
+      )}
 
       <FloatingActionButton onClick={() => setIsHabitDialogOpen(true)} />
       

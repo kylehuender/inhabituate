@@ -5,15 +5,18 @@ import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
+import { YearProvider, useYear } from "@/components/year-provider";
 import { useAuth } from "@/hooks/use-auth";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { FloatingActionButton } from "@/components/floating-action-button";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiRequest } from "@/lib/queryClient";
 import { useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
+import { Calendar } from "lucide-react";
 import NotFound from "@/pages/not-found";
 import LandingPage from "@/pages/landing";
 import OverviewPage from "@/pages/overview";
@@ -22,8 +25,15 @@ import SettingsPage from "@/pages/settings";
 import type { Category } from "@shared/schema";
 
 function AuthenticatedLayout() {
+  const { selectedYear, setSelectedYear, availableYears } = useYear();
+  
   const { data: overallStats } = useQuery<{ percentage: number }>({
-    queryKey: ["/api/stats/overall"],
+    queryKey: ["/api/stats/overall", selectedYear],
+    queryFn: async () => {
+      const res = await fetch(`/api/stats/overall?year=${selectedYear}`, { credentials: "include" });
+      if (!res.ok) throw new Error("Failed to fetch stats");
+      return res.json();
+    },
   });
 
   const style = {
@@ -36,8 +46,26 @@ function AuthenticatedLayout() {
       <div className="flex h-screen w-full">
         <AppSidebar overallPercentage={overallStats?.percentage ?? 0} />
         <div className="flex flex-col flex-1 overflow-hidden">
-          <header className="flex items-center gap-4 p-3 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+          <header className="flex items-center justify-between gap-4 p-3 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
             <SidebarTrigger data-testid="button-sidebar-toggle" />
+            <div className="flex items-center gap-2">
+              <Calendar className="h-4 w-4 text-muted-foreground" />
+              <Select
+                value={selectedYear.toString()}
+                onValueChange={(value) => setSelectedYear(parseInt(value, 10))}
+              >
+                <SelectTrigger className="w-24" data-testid="select-year">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {availableYears.map((year) => (
+                    <SelectItem key={year} value={year.toString()}>
+                      {year}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </header>
           <main className="flex-1 overflow-auto bg-background">
             <Switch>
@@ -79,7 +107,11 @@ function AppContent() {
     return <LandingPage />;
   }
 
-  return <AuthenticatedLayout />;
+  return (
+    <YearProvider>
+      <AuthenticatedLayout />
+    </YearProvider>
+  );
 }
 
 function GlobalFAB() {
@@ -99,7 +131,9 @@ function GlobalFAB() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+      queryClient.invalidateQueries({ predicate: (query) => 
+        query.queryKey[0] === "/api/stats/overall" 
+      });
       setIsHabitDialogOpen(false);
       toast({ title: "Success", description: "Habit created successfully" });
     },

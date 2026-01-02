@@ -359,6 +359,9 @@ export async function registerRoutes(
       const userId = await getUserId(req);
       const habits = await storage.getHabitsByUser(userId);
       
+      // Get year from query param, default to current year
+      const selectedYear = parseInt(req.query.year as string) || new Date().getFullYear();
+      
       // Get user settings for curve
       const [user] = await db
         .select()
@@ -371,10 +374,25 @@ export async function registerRoutes(
       }
 
       const today = new Date();
+      const currentYear = today.getFullYear();
+      const isCurrentYear = selectedYear === currentYear;
+      
+      // Define year boundaries
+      const yearStart = `${selectedYear}-01-01`;
+      const yearEnd = `${selectedYear}-12-31`;
       const todayStr = today.toISOString().split('T')[0];
-      const currentDayOfWeek = today.getDay(); // 0 = Sunday
-      const currentDayOfMonth = today.getDate();
-      const daysInCurrentMonth = new Date(today.getFullYear(), today.getMonth() + 1, 0).getDate();
+      
+      // For past years, use Dec 31. For current year, use today. For future years, no data.
+      const effectiveEndDate = isCurrentYear ? todayStr : (selectedYear < currentYear ? yearEnd : null);
+      
+      if (!effectiveEndDate || effectiveEndDate < yearStart) {
+        return res.json({ percentage: 0, totalCompleted: 0, totalHabits: 0 });
+      }
+
+      // Helper to check if a date key belongs to the selected year
+      const isInSelectedYear = (dateKey: string): boolean => {
+        return dateKey.startsWith(`${selectedYear}`);
+      };
 
       // Helper to get ISO week number
       const getWeekNumber = (date: Date): number => {
@@ -385,44 +403,31 @@ export async function registerRoutes(
         return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
       };
 
-      // Helper to calculate COMPLETE periods from createdAt (excludes current incomplete period for weekly/monthly)
-      const calculateCompletePeriods = (createdAt: string, type: string): number => {
+      // Calculate periods within the selected year
+      const calculateYearPeriods = (createdAt: string, type: string): number => {
         const created = new Date(createdAt);
-        const diffTime = today.getTime() - created.getTime();
+        const yearStartDate = new Date(`${selectedYear}-01-01`);
+        const effectiveStart = created > yearStartDate ? created : yearStartDate;
+        const endDate = new Date(effectiveEndDate);
+        
+        if (effectiveStart > endDate) return 0;
+        
+        const diffTime = endDate.getTime() - effectiveStart.getTime();
         const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24)) + 1;
         
         if (type === "daily") {
-          return Math.max(1, diffDays);
+          return Math.max(0, diffDays);
         } else if (type === "weekly") {
-          // Only count complete weeks (current week not included unless it's the last day)
-          const isSunday = currentDayOfWeek === 0;
-          const totalWeeks = Math.max(1, Math.ceil(diffDays / 7));
-          // If not Sunday, exclude current incomplete week
-          return isSunday ? totalWeeks : Math.max(0, totalWeeks - 1);
+          // Count weeks in the year from effective start to end
+          return Math.max(0, Math.ceil(diffDays / 7));
         } else {
-          // Monthly - only count complete months (current month not included unless last day)
-          const isLastDayOfMonth = currentDayOfMonth === daysInCurrentMonth;
-          const monthsDiff = (today.getFullYear() - created.getFullYear()) * 12 + 
-                            (today.getMonth() - created.getMonth()) + 1;
-          // If not last day of month, exclude current incomplete month
-          return isLastDayOfMonth ? Math.max(1, monthsDiff) : Math.max(0, monthsDiff - 1);
-        }
-      };
-
-      // Helper to check if a completion period is complete (for weekly/monthly)
-      const isCompletePeriod = (dateKey: string, type: string): boolean => {
-        if (type === "daily") {
-          return true; // Daily is always complete at end of day
-        } else if (type === "weekly") {
-          const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
-          const isSunday = currentDayOfWeek === 0;
-          // Current week is only complete on Sunday
-          return dateKey < currentWeekKey || (dateKey === currentWeekKey && isSunday);
-        } else {
-          const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
-          const isLastDayOfMonth = currentDayOfMonth === daysInCurrentMonth;
-          // Current month is only complete on last day
-          return dateKey < currentMonthKey || (dateKey === currentMonthKey && isLastDayOfMonth);
+          // Monthly - count months
+          const startMonth = effectiveStart.getMonth();
+          const startYear = effectiveStart.getFullYear();
+          const endMonth = endDate.getMonth();
+          const endYear = endDate.getFullYear();
+          const monthsDiff = (endYear - startYear) * 12 + (endMonth - startMonth) + 1;
+          return Math.max(0, monthsDiff);
         }
       };
 
@@ -431,13 +436,12 @@ export async function registerRoutes(
 
       habits.forEach((habit) => {
         const createdAt = habit.createdAt || todayStr;
-        const expectedPeriods = calculateCompletePeriods(createdAt, habit.type);
+        const expectedPeriods = calculateYearPeriods(createdAt, habit.type);
         
-        // Only count habits that have at least one complete period
         if (expectedPeriods > 0) {
-          // Count only completed completions from complete periods
+          // Count completions within the selected year
           const validCompletions = habit.completions.filter((c) => {
-            return c.date >= createdAt && c.completed && isCompletePeriod(c.date, habit.type);
+            return c.completed && isInSelectedYear(c.date);
           });
           
           totalCompleted += validCompletions.length;
