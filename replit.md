@@ -1,4 +1,4 @@
-# InHabit
+# InHabituate
 
 ## Overview
 

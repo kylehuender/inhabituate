@@ -1,11 +1,12 @@
-# InHabit Design Guidelines
+# InHabituate Design Guidelines
 
 ## Brand Identity
 
-**Application Name:** InHabit
+**Application Name:** InHabituate
 **Logo Assets:** 
-- Full logo: attached_assets/InHabit_Logo_1767380616146.png
-- Icon only: attached_assets/InHabit_Icon_1767380616146.png
+- Full logo: attached_assets/InHabituate_Logo_1767385478384.png
+- Inverted logo (dark mode): attached_assets/InHabituate_Logo_(Inverted)_1767385455689.png
+- Icon/Favicon: attached_assets/InHabituate_Icon_1767385969940.png
 
 ## Color Scheme
 

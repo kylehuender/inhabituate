@@ -58,7 +58,7 @@ export function AppSidebar({ overallPercentage = 0 }: AppSidebarProps) {
     <Sidebar>
       <SidebarHeader className="p-4 border-b border-sidebar-border">
         <div className="flex flex-col items-center gap-2">
-          <img src={currentLogo} alt="InHabit" className="w-full max-w-[180px] object-contain mb-[25px]" />
+          <img src={currentLogo} alt="InHabituate" className="w-full max-w-[180px] object-contain mb-[25px]" />
           <p className="text-sm text-muted-foreground">Overall Habit Grade</p>
           <CircularGradeChart percentage={overallPercentage} size={180} />
         </div>

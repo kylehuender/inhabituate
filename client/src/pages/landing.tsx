@@ -80,7 +80,7 @@ export default function LandingPage() {
     <div className="min-h-screen bg-background">
       <header className="border-b">
         <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
-          <img src={currentLogo} alt="InHabit" className="h-8 object-contain" />
+          <img src={currentLogo} alt="InHabituate" className="h-8 object-contain" />
           <ThemeToggle />
         </div>
       </header>
@@ -322,8 +322,8 @@ export default function LandingPage() {
 
       <footer className="border-t py-8 px-6">
         <div className="max-w-7xl mx-auto text-center text-muted-foreground">
-          <p className="text-sm mb-2">InHabit - Build better habits, one day at a time.</p>
-          <p className="text-xs">©2025-2026 InHabit App, LLC. All Rights Reserved.</p>
+          <p className="text-sm mb-2">InHabituate - Build better habits, one day at a time.</p>
+          <p className="text-xs">©2025-2026 InHabituate, LLC. All Rights Reserved.</p>
         </div>
       </footer>
     </div>
