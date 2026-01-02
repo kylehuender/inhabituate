@@ -476,9 +476,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           key={col.key}
                           className={`sticky top-0 z-[50] p-1 text-center w-[36px] md:w-[40px] bg-card ${
                             col.isCurrent ? "bg-primary/10" : ""
-                          } ${col.isPast ? "opacity-50" : ""}`}
+                          }`}
                         >
-                          <div className="text-xs font-medium">{col.label}</div>
+                          <div className={`text-xs font-medium ${col.isPast ? "text-muted-foreground" : ""}`}>{col.label}</div>
                           <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
                         </th>
                       ))}
@@ -497,7 +497,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                         return (
                           <td
                             key={col.key}
-                            className={`sticky z-[50] p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                            className={`sticky z-[50] p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""}`}
                             style={{ top: `${headerHeight}px` }}
                           >
                             {stats?.total > 0 && (
@@ -560,7 +560,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                             return (
                               <td
                                 key={col.key}
-                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card cursor-pointer ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card cursor-pointer ${col.isCurrent ? "bg-primary/10" : ""}`}
                                 onClick={() => handleToggleCompletion(habit.id, col.key)}
                               >
                                 <Checkbox
