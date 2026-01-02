@@ -11,7 +11,7 @@ import { useToast } from "@/hooks/use-toast";
 import { CheckCircle2, BarChart3, Calendar, Target, Loader2 } from "lucide-react";
 import { SiReplit } from "react-icons/si";
 import inhabitLogo from "@assets/InHabit_Logo_1767380616146.png";
-import inhabitLogoInvert from "@assets/InHabit_Logo_Invert_1767382377603.png";
+import inhabitLogoInvert from "@assets/InHabit_Logo_Invert_1767382653294.png";
 
 export default function LandingPage() {
   const { toast } = useToast();

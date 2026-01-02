@@ -18,7 +18,7 @@ import { useTheme } from "@/components/theme-provider";
 import { CircularGradeChart } from "@/components/circular-grade-chart";
 import { useEffect, useState } from "react";
 import inhabitLogo from "@assets/InHabit_Logo_1767380616146.png";
-import inhabitLogoInvert from "@assets/InHabit_Logo_Invert_1767382377603.png";
+import inhabitLogoInvert from "@assets/InHabit_Logo_Invert_1767382653294.png";
 
 const menuItems = [
   { title: "Overview", url: "/", icon: Home },
