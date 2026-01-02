@@ -71,7 +71,7 @@ function AuthenticatedLayout() {
               </div>
             )}
           </header>
-          <main className="flex-1 overflow-auto bg-background">
+          <main className="flex-1 overflow-hidden bg-background">
             <Switch>
               <Route path="/" component={OverviewPage} />
               <Route path="/daily">

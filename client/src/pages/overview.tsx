@@ -108,7 +108,8 @@ export default function OverviewPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-8">
+    <div className="h-full overflow-auto">
+      <div className="max-w-4xl mx-auto px-6 py-8">
       <Card className="mb-8">
         <CardContent className="p-8">
           <div className="flex flex-col items-center">
@@ -225,6 +226,7 @@ export default function OverviewPage() {
         categories={categories}
         isLoading={createHabitMutation.isPending}
       />
+      </div>
     </div>
   );
 }

@@ -269,8 +269,9 @@ export default function SettingsPage() {
   const hasPassword = user?.authProvider === "local" || (user?.password !== null && user?.password !== undefined);
 
   return (
-    <div className="max-w-4xl mx-auto px-6 py-8">
-      <h1 className="text-2xl font-semibold mb-8">Settings</h1>
+    <div className="h-full overflow-auto">
+      <div className="max-w-4xl mx-auto px-6 py-8">
+        <h1 className="text-2xl font-semibold mb-8">Settings</h1>
 
       <div className="space-y-6">
         <Card>
@@ -694,6 +695,7 @@ export default function SettingsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      </div>
     </div>
   );
 }
