@@ -140,7 +140,7 @@ export default function OverviewPage() {
     <div className="h-full overflow-auto">
       <div className="max-w-4xl mx-auto px-6 py-8">
       <h1 
-        className="text-2xl md:text-3xl font-serif font-medium text-center mb-8"
+        className="text-2xl md:text-3xl font-medium text-center mb-8"
         data-testid="text-motivational-headline"
       >
         {motivationalHeadline}
