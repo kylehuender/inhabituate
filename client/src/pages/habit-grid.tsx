@@ -401,17 +401,17 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
             </div>
           ) : (
             <ScrollArea className="h-full" ref={scrollRef}>
-              <div className="min-w-max">
+              <div className="min-w-max relative">
                 <table className="w-full border-collapse">
-                  <thead className="sticky top-0 z-30">
-                    <tr className="border-b">
-                      <th className="sticky left-0 z-40 bg-card p-2 text-left w-[100px] sm:w-[140px] md:w-[180px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">
+                  <thead className="sticky top-0 z-30 bg-card">
+                    <tr className="border-b bg-card">
+                      <th className="sticky left-0 z-50 bg-background dark:bg-background p-2 text-left w-[100px] sm:w-[140px] md:w-[160px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Habit</span>
                       </th>
                       {columns.map((col) => (
                         <th
                           key={col.key}
-                          className={`p-1.5 text-center min-w-[44px] ${
+                          className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${
                             col.isCurrent ? "bg-primary/10" : ""
                           } ${col.isPast ? "opacity-50" : ""}`}
                         >
@@ -419,12 +419,12 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
                         </th>
                       ))}
-                      <th className="sticky right-0 z-40 bg-card p-2 text-center w-[60px] border-l shadow-[-2px_0_4px_-2px_rgba(0,0,0,0.1)]">
+                      <th className="sticky right-0 z-50 bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-xs font-medium text-muted-foreground">Grade</span>
                       </th>
                     </tr>
-                    <tr className="border-b bg-muted/50">
-                      <td className="sticky left-0 z-40 bg-muted/50 p-1.5 text-xs text-muted-foreground w-[100px] sm:w-[140px] md:w-[180px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">
+                    <tr className="border-b bg-muted dark:bg-muted">
+                      <td className="sticky left-0 z-50 bg-muted dark:bg-muted p-1.5 text-xs text-muted-foreground w-[100px] sm:w-[140px] md:w-[160px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
                       </td>
                       {columns.map((col) => {
@@ -433,7 +433,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                         return (
                           <td
                             key={col.key}
-                            className={`p-1.5 text-center ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                            className={`p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
                           >
                             {stats?.total > 0 && (
                               <GradeBadge percentage={percentage} />
@@ -441,7 +441,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           </td>
                         );
                       })}
-                      <td className="sticky right-0 z-40 bg-muted/50 p-1.5 border-l shadow-[-2px_0_4px_-2px_rgba(0,0,0,0.1)]" />
+                      <td className="sticky right-0 z-50 bg-muted dark:bg-muted p-1.5 border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]" />
                     </tr>
                   </thead>
                   <tbody>
@@ -451,8 +451,8 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                       const percentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
 
                       return (
-                        <tr key={habit.id} className="border-b hover:bg-muted/30 group">
-                          <td className="sticky left-0 z-20 bg-card p-1.5 group-hover:bg-muted/30 w-[100px] sm:w-[140px] md:w-[180px] shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)]">
+                        <tr key={habit.id} className="border-b group">
+                          <td className="sticky left-0 z-30 bg-background dark:bg-background p-1.5 w-[100px] sm:w-[140px] md:w-[160px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                             <div className="flex items-center gap-1.5">
                               {category && (
                                 <div
@@ -494,7 +494,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                             return (
                               <td
                                 key={col.key}
-                                className={`p-1 text-center ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
                               >
                                 <Checkbox
                                   checked={isCompleted}
@@ -505,7 +505,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                               </td>
                             );
                           })}
-                          <td className="sticky right-0 z-20 bg-card p-1.5 text-center border-l group-hover:bg-muted/30 w-[60px] shadow-[-2px_0_4px_-2px_rgba(0,0,0,0.1)]">
+                          <td className="sticky right-0 z-30 bg-background dark:bg-background p-1.5 text-center border-l w-[56px] shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                             <GradeDisplay percentage={percentage} size="sm" showPercentage={false} />
                             <span className="text-[10px] text-muted-foreground">{percentage}%</span>
                           </td>
