@@ -473,7 +473,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                   <thead className="bg-card" style={{ position: 'sticky', top: 0, zIndex: 30 }}>
                     <tr ref={headerRowRef} className="bg-card">
                       <th className="sticky left-0 z-[5] bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
-                        <span className="text-xs font-medium text-muted-foreground">Habit</span>
+                        <span className="text-muted-foreground font-bold text-[14px]">Habit</span>
                       </th>
                       {columns.map((col) => (
                         <th
