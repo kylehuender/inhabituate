@@ -24,6 +24,18 @@ class AuthError extends Error {
   }
 }
 
+function getTodayInTimezone(timezone: string | null): string {
+  const tz = timezone || 'America/Los_Angeles';
+  const now = new Date();
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  });
+  return formatter.format(now);
+}
+
 async function getUserId(req: any): Promise<string> {
   if (req.session?.userId && req.session?.authProvider === "local") {
     return req.session.userId;
@@ -380,15 +392,15 @@ export async function registerRoutes(
         return res.json({ percentage: 0, totalCompleted: 0, totalHabits: 0 });
       }
 
-      const today = new Date();
-      const currentYear = today.getFullYear();
+      // Use user's timezone for today's date calculation
+      const todayStr = getTodayInTimezone(user?.timezone || null);
+      const [todayYear, todayMonth, todayDay] = todayStr.split('-').map(Number);
+      const currentYear = todayYear;
       const isCurrentYear = selectedYear === currentYear;
       
       // Define year boundaries
       const yearStart = `${selectedYear}-01-01`;
       const yearEnd = `${selectedYear}-12-31`;
-      // Use local timezone for today's date, not UTC
-      const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
       
       // For past years, use Dec 31. For current year, use today. For future years, no data.
       const effectiveEndDate = isCurrentYear ? todayStr : (selectedYear < currentYear ? yearEnd : null);
