@@ -407,23 +407,72 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     return stats;
   }, [columns, filteredHabits, todayKey, type]);
 
-  // Calculate habit stats (percentage for each habit - only count within selected year)
+  // Calculate habit stats (percentage for each habit - count ALL periods since creation within selected year)
   const habitStats = useMemo(() => {
     const stats: Record<string, { completed: number; total: number }> = {};
+
+    // Generate all period keys for the selected year up to today (or end of year for past years)
+    const generateAllPeriodKeys = (): string[] => {
+      const keys: string[] = [];
+      
+      if (type === "daily") {
+        const yearStart = new Date(selectedYear, 0, 1);
+        let endDate: Date;
+        if (selectedYear < currentYear) {
+          endDate = new Date(selectedYear, 11, 31);
+        } else if (selectedYear === currentYear) {
+          endDate = new Date(today);
+        } else {
+          return keys; // Future year, no periods yet
+        }
+        
+        for (let d = new Date(yearStart); d <= endDate; d.setDate(d.getDate() + 1)) {
+          keys.push(formatDateKey(new Date(d)));
+        }
+      } else if (type === "weekly") {
+        let endWeek: number;
+        if (selectedYear < currentYear) {
+          endWeek = 52;
+        } else if (selectedYear === currentYear) {
+          endWeek = getWeekNumber(today);
+        } else {
+          return keys;
+        }
+        
+        for (let w = 1; w <= endWeek; w++) {
+          keys.push(`${selectedYear}-W${w.toString().padStart(2, "0")}`);
+        }
+      } else {
+        let endMonth: number;
+        if (selectedYear < currentYear) {
+          endMonth = 12;
+        } else if (selectedYear === currentYear) {
+          endMonth = today.getMonth() + 1;
+        } else {
+          return keys;
+        }
+        
+        for (let m = 1; m <= endMonth; m++) {
+          keys.push(`${selectedYear}-${m.toString().padStart(2, "0")}`);
+        }
+      }
+      
+      return keys;
+    };
+    
+    const allPeriodKeys = generateAllPeriodKeys();
 
     filteredHabits.forEach((habit) => {
       const createdAt = habit.createdAt || todayKey;
       
-      // Only count columns that are: after creation AND not in the future AND within selected year
-      const validColumns = columns.filter((col) => 
-        isDateKeyAfterCreation(col.key, createdAt) && 
-        isDateKeyPastOrCurrent(col.key) &&
-        isInSelectedYear(col.key)
+      // Filter to only periods after habit creation
+      const validKeys = allPeriodKeys.filter((key) => 
+        isDateKeyAfterCreation(key, createdAt)
       );
       
-      const total = validColumns.length;
-      const completed = validColumns.filter((col) => {
-        const completion = habit.completions.find((c) => c.date === col.key);
+      const total = validKeys.length;
+      const completed = validKeys.filter((key) => {
+        const completion = habit.completions.find((c) => c.date === key);
         return completion?.completed;
       }).length;
 
@@ -431,7 +480,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     });
 
     return stats;
-  }, [filteredHabits, columns, todayKey, type, selectedYear]);
+  }, [filteredHabits, todayKey, type, selectedYear, currentYear, today]);
 
   const getCompletionStatus = (habitId: string, dateKey: string): boolean => {
     const habit = filteredHabits.find((h) => h.id === habitId);
