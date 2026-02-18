@@ -601,28 +601,22 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                       </th>
                       {columns.map((col) => {
                         const isSkipped = skippedKeysSet.has(col.key);
-                        const isFutureColumn = col.key > todayKey;
+                        const isFutureColumn = !isDateKeyPastOrCurrent(col.key);
                         const canToggleSkip = !isFutureColumn && !toggleSkipMutation.isPending;
                         return (
                           <th
                             key={col.key}
                             className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${
                               col.isCurrent && !isSkipped ? "bg-primary/10" : ""
-                            } ${isSkipped ? "opacity-30" : col.isPast ? "opacity-50" : ""} ${canToggleSkip ? "cursor-pointer" : ""} select-none group/col`}
+                            } ${isSkipped ? "opacity-40" : col.isPast ? "opacity-50" : ""} ${canToggleSkip ? "cursor-pointer" : ""} select-none group/col`}
                             onClick={canToggleSkip ? () => toggleSkipMutation.mutate({ dateKey: col.key }) : undefined}
                             title={isFutureColumn ? "" : isSkipped ? "Click to unskip" : "Click to skip this column"}
                             data-testid={`col-header-${col.key}`}
                           >
-                            {isSkipped ? (
-                              <div className="flex flex-col items-center gap-0.5">
-                                <SkipForward className="h-3 w-3 text-muted-foreground" />
-                                <div className="text-[10px] text-muted-foreground">Skip</div>
-                              </div>
-                            ) : (
-                              <>
-                                <div className="text-muted-foreground font-bold text-[14px]">{col.label}</div>
-                                <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
-                              </>
+                            <div className="text-muted-foreground font-bold text-[14px]">{col.label}</div>
+                            <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
+                            {isSkipped && (
+                              <SkipForward className="h-3 w-3 text-muted-foreground mx-auto mt-0.5" />
                             )}
                           </th>
                         );
