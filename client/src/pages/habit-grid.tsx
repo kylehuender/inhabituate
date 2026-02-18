@@ -1,5 +1,6 @@
 import { useMemo, useState, useRef, useEffect, useLayoutEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { useLocation } from "wouter";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -17,7 +18,7 @@ import {
   applyCurve,
 } from "@/lib/gradeUtils";
 import type { User } from "@shared/models/auth";
-import { Edit2, Trash2, ChevronLeft, ChevronRight, MoreVertical } from "lucide-react";
+import { Edit2, Trash2, ChevronLeft, ChevronRight, MoreVertical, SkipForward } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -33,7 +34,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import type { HabitWithCompletions, Category, Habit } from "@shared/schema";
+import type { HabitWithCompletions, Category, Habit, SkippedPeriod } from "@shared/schema";
 
 type HabitType = "daily" | "weekly" | "monthly";
 
@@ -116,6 +117,32 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   const { data: categories = [] } = useQuery<Category[]>({
     queryKey: ["/api/categories"],
   });
+
+  const { data: skippedPeriods = [] } = useQuery<SkippedPeriod[]>({
+    queryKey: ["/api/skipped-periods"],
+  });
+
+  const skippedKeysSet = useMemo(() => {
+    return new Set(skippedPeriods.filter(s => s.type === type).map(s => s.dateKey));
+  }, [skippedPeriods, type]);
+
+  const toggleSkipMutation = useMutation({
+    mutationFn: async ({ dateKey }: { dateKey: string }) => {
+      return apiRequest("POST", "/api/skipped-periods/toggle", { dateKey, type });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/skipped-periods"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ predicate: (query) => 
+        query.queryKey[0] === "/api/stats/overall" 
+      });
+    },
+    onError: () => {
+      toast({ title: "Error", description: "Failed to toggle skip", variant: "destructive" });
+    },
+  });
+
+  const [, navigate] = useLocation();
 
   const toggleCompletionMutation = useMutation({
     mutationFn: async ({ habitId, date, completed }: { habitId: string; date: string; completed: boolean }) => {
@@ -381,17 +408,21 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     }
   };
 
-  // Calculate column stats (percentage for each date)
+  // Calculate column stats (percentage for each date) - skip skipped columns
   const columnStats = useMemo(() => {
     const stats: Record<string, { completed: number; total: number }> = {};
     
     columns.forEach((col) => {
+      if (skippedKeysSet.has(col.key)) {
+        stats[col.key] = { completed: 0, total: 0 };
+        return;
+      }
+
       let completed = 0;
       let total = 0;
 
       filteredHabits.forEach((habit) => {
         const createdAt = habit.createdAt || todayKey;
-        // Only count habits that existed on this date
         if (!isDateKeyAfterCreation(col.key, createdAt)) return;
         
         total++;
@@ -405,7 +436,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     });
 
     return stats;
-  }, [columns, filteredHabits, todayKey, type]);
+  }, [columns, filteredHabits, todayKey, type, skippedKeysSet]);
 
   // Calculate habit stats (percentage for each habit - count ALL periods since creation within selected year)
   const habitStats = useMemo(() => {
@@ -465,9 +496,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     filteredHabits.forEach((habit) => {
       const createdAt = habit.createdAt || todayKey;
       
-      // Filter to only periods after habit creation
+      // Filter to only periods after habit creation and not skipped
       const validKeys = allPeriodKeys.filter((key) => 
-        isDateKeyAfterCreation(key, createdAt)
+        isDateKeyAfterCreation(key, createdAt) && !skippedKeysSet.has(key)
       );
       
       const total = validKeys.length;
@@ -480,7 +511,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     });
 
     return stats;
-  }, [filteredHabits, todayKey, type, selectedYear, currentYear, today]);
+  }, [filteredHabits, todayKey, type, selectedYear, currentYear, today, skippedKeysSet]);
 
   const getCompletionStatus = (habitId: string, dateKey: string): boolean => {
     const habit = filteredHabits.find((h) => h.id === habitId);
@@ -568,17 +599,34 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                       <th className="sticky left-0 z-[5] bg-background dark:bg-background p-2 text-left w-[60px] sm:w-[75px] md:w-[90px] shadow-[2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-muted-foreground font-bold text-[14px]">Habit</span>
                       </th>
-                      {columns.map((col) => (
-                        <th
-                          key={col.key}
-                          className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${
-                            col.isCurrent ? "bg-primary/10" : ""
-                          } ${col.isPast ? "opacity-50" : ""}`}
-                        >
-                          <div className="text-muted-foreground font-bold text-[14px]">{col.label}</div>
-                          <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
-                        </th>
-                      ))}
+                      {columns.map((col) => {
+                        const isSkipped = skippedKeysSet.has(col.key);
+                        const isFutureColumn = col.key > todayKey;
+                        const canToggleSkip = !isFutureColumn && !toggleSkipMutation.isPending;
+                        return (
+                          <th
+                            key={col.key}
+                            className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${
+                              col.isCurrent && !isSkipped ? "bg-primary/10" : ""
+                            } ${isSkipped ? "opacity-30" : col.isPast ? "opacity-50" : ""} ${canToggleSkip ? "cursor-pointer" : ""} select-none group/col`}
+                            onClick={canToggleSkip ? () => toggleSkipMutation.mutate({ dateKey: col.key }) : undefined}
+                            title={isFutureColumn ? "" : isSkipped ? "Click to unskip" : "Click to skip this column"}
+                            data-testid={`col-header-${col.key}`}
+                          >
+                            {isSkipped ? (
+                              <div className="flex flex-col items-center gap-0.5">
+                                <SkipForward className="h-3 w-3 text-muted-foreground" />
+                                <div className="text-[10px] text-muted-foreground">Skip</div>
+                              </div>
+                            ) : (
+                              <>
+                                <div className="text-muted-foreground font-bold text-[14px]">{col.label}</div>
+                                <div className="text-[10px] text-muted-foreground">{col.subLabel}</div>
+                              </>
+                            )}
+                          </th>
+                        );
+                      })}
                       <th className="sticky right-0 z-[5] bg-background dark:bg-background p-2 text-center w-[56px] border-l shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.15)] dark:shadow-[-2px_0_8px_-2px_rgba(0,0,0,0.4)]">
                         <span className="text-muted-foreground text-[14px] font-bold">Grade</span>
                       </th>
@@ -588,15 +636,16 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                         <span className="truncate block">{type.charAt(0).toUpperCase() + type.slice(1)} Grade</span>
                       </td>
                       {columns.map((col) => {
+                        const isSkipped = skippedKeysSet.has(col.key);
                         const stats = columnStats[col.key];
                         const rawPercentage = calculatePercentage(stats?.completed ?? 0, stats?.total ?? 0);
                         const percentage = applyCurve(rawPercentage, curveEnabled, curveValue);
                         return (
                           <td
                             key={col.key}
-                            className={`p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
+                            className={`p-1 text-center w-[36px] md:w-[40px] bg-muted dark:bg-muted ${col.isCurrent && !isSkipped ? "bg-primary/10" : ""} ${isSkipped ? "opacity-30 bg-muted/50" : col.isPast ? "opacity-50" : ""}`}
                           >
-                            {stats?.total > 0 && (
+                            {!isSkipped && stats?.total > 0 && (
                               <div className="flex flex-col items-center gap-0.5">
                                 <GradeBadge percentage={percentage} />
                                 <span className="text-[10px] text-muted-foreground">{Math.round(percentage)}%</span>
@@ -626,8 +675,8 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                                 />
                               )}
                               <span className="text-sm flex-shrink-0">{habit.emoji}</span>
-                              <div className="flex-1 min-w-0">
-                                <p className="break-words text-[14px] font-bold">{habit.title}</p>
+                              <div className="flex-1 min-w-0 cursor-pointer" onClick={() => navigate(`/habits/${habit.id}`)} data-testid={`link-habit-detail-${habit.id}`}>
+                                <p className="break-words text-[14px] font-bold hover:underline">{habit.title}</p>
                                 {category && (
                                   <p className="text-muted-foreground truncate text-[12px]">{category.name}</p>
                                 )}
@@ -695,20 +744,23 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
                           {columns.map((col) => {
                             const createdAt = habit.createdAt || todayKey;
                             const habitExisted = isDateKeyAfterCreation(col.key, createdAt);
-                            const isCompleted = habitExisted ? getCompletionStatus(habit.id, col.key) : false;
+                            const isSkipped = skippedKeysSet.has(col.key);
+                            const isCompleted = habitExisted && !isSkipped ? getCompletionStatus(habit.id, col.key) : false;
                             return (
                               <td
                                 key={col.key}
-                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${habitExisted ? "cursor-pointer" : ""} ${col.isCurrent ? "bg-primary/10" : ""} ${col.isPast ? "opacity-50" : ""}`}
-                                onClick={habitExisted ? () => handleToggleCompletion(habit.id, col.key) : undefined}
+                                className={`p-1 text-center w-[36px] md:w-[40px] bg-card ${habitExisted && !isSkipped ? "cursor-pointer" : ""} ${col.isCurrent && !isSkipped ? "bg-primary/10" : ""} ${isSkipped ? "opacity-30 bg-muted/50" : col.isPast ? "opacity-50" : ""}`}
+                                onClick={habitExisted && !isSkipped ? () => handleToggleCompletion(habit.id, col.key) : undefined}
                               >
-                                {habitExisted ? (
+                                {habitExisted && !isSkipped ? (
                                   <Checkbox
                                     checked={isCompleted}
                                     onCheckedChange={() => {}}
                                     className="mx-auto h-4 w-4 pointer-events-none"
                                     data-testid={`checkbox-${habit.id}-${col.key}`}
                                   />
+                                ) : isSkipped && habitExisted ? (
+                                  <span className="text-[10px] text-muted-foreground">--</span>
                                 ) : null}
                               </td>
                             );

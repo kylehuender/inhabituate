@@ -55,6 +55,14 @@ export const habitCompletionsRelations = relations(habitCompletions, ({ one }) =
   }),
 }));
 
+// Skipped periods table
+export const skippedPeriods = pgTable("skipped_periods", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  userId: varchar("user_id").notNull(),
+  dateKey: text("date_key").notNull(),
+  type: habitTypeEnum("type").notNull(),
+});
+
 // Insert schemas
 export const insertCategorySchema = createInsertSchema(categories).omit({
   id: true,
@@ -69,6 +77,10 @@ export const insertHabitCompletionSchema = createInsertSchema(habitCompletions).
   id: true,
 });
 
+export const insertSkippedPeriodSchema = createInsertSchema(skippedPeriods).omit({
+  id: true,
+});
+
 // Types
 export type InsertCategory = z.infer<typeof insertCategorySchema>;
 export type Category = typeof categories.$inferSelect;
@@ -78,6 +90,9 @@ export type Habit = typeof habits.$inferSelect;
 
 export type InsertHabitCompletion = z.infer<typeof insertHabitCompletionSchema>;
 export type HabitCompletion = typeof habitCompletions.$inferSelect;
+
+export type InsertSkippedPeriod = z.infer<typeof insertSkippedPeriodSchema>;
+export type SkippedPeriod = typeof skippedPeriods.$inferSelect;
 
 // Extended types for frontend use
 export type HabitWithCategory = Habit & {

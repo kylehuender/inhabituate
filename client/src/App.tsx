@@ -21,6 +21,7 @@ import NotFound from "@/pages/not-found";
 import LandingPage from "@/pages/landing";
 import OverviewPage from "@/pages/overview";
 import HabitGridPage from "@/pages/habit-grid";
+import HabitDetailPage from "@/pages/habit-detail";
 import SettingsPage from "@/pages/settings";
 import type { Category } from "@shared/schema";
 
@@ -82,6 +83,9 @@ function AuthenticatedLayout() {
               </Route>
               <Route path="/monthly">
                 {() => <HabitGridPage type="monthly" title="Monthly Habits" />}
+              </Route>
+              <Route path="/habits/:id">
+                {(params) => <HabitDetailPage habitId={params.id} />}
               </Route>
               <Route path="/settings" component={SettingsPage} />
               <Route component={NotFound} />

@@ -2,6 +2,7 @@ import {
   habits,
   categories,
   habitCompletions,
+  skippedPeriods,
   type Habit,
   type InsertHabit,
   type Category,
@@ -9,6 +10,7 @@ import {
   type HabitCompletion,
   type InsertHabitCompletion,
   type HabitWithCompletions,
+  type SkippedPeriod,
 } from "@shared/schema";
 import { db } from "./db";
 import { eq, and } from "drizzle-orm";
@@ -31,6 +33,10 @@ export interface IStorage {
   // Habit Completions
   toggleCompletion(habitId: string, date: string, completed: boolean): Promise<HabitCompletion>;
   getCompletionsByHabit(habitId: string): Promise<HabitCompletion[]>;
+
+  // Skipped Periods
+  getSkippedPeriodsByUser(userId: string): Promise<SkippedPeriod[]>;
+  toggleSkippedPeriod(userId: string, dateKey: string, type: string): Promise<{ skipped: boolean }>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -154,6 +160,33 @@ export class DatabaseStorage implements IStorage {
       .select()
       .from(habitCompletions)
       .where(eq(habitCompletions.habitId, habitId));
+  }
+
+  // Skipped Periods
+  async getSkippedPeriodsByUser(userId: string): Promise<SkippedPeriod[]> {
+    return db
+      .select()
+      .from(skippedPeriods)
+      .where(eq(skippedPeriods.userId, userId));
+  }
+
+  async toggleSkippedPeriod(userId: string, dateKey: string, type: string): Promise<{ skipped: boolean }> {
+    const [existing] = await db
+      .select()
+      .from(skippedPeriods)
+      .where(and(
+        eq(skippedPeriods.userId, userId),
+        eq(skippedPeriods.dateKey, dateKey),
+        eq(skippedPeriods.type, type as any)
+      ));
+
+    if (existing) {
+      await db.delete(skippedPeriods).where(eq(skippedPeriods.id, existing.id));
+      return { skipped: false };
+    } else {
+      await db.insert(skippedPeriods).values({ userId, dateKey, type: type as any });
+      return { skipped: true };
+    }
   }
 }
 

@@ -347,6 +347,39 @@ export async function registerRoutes(
     }
   });
 
+  // Skipped Periods
+  app.get("/api/skipped-periods", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = await getUserId(req);
+      const skipped = await storage.getSkippedPeriodsByUser(userId);
+      res.json(skipped);
+    } catch (error: any) {
+      if (error instanceof AuthError) {
+        return res.status(error.statusCode).json({ message: error.message });
+      }
+      console.error("Error fetching skipped periods:", error);
+      res.status(500).json({ message: "Failed to fetch skipped periods" });
+    }
+  });
+
+  app.post("/api/skipped-periods/toggle", isAuthenticated, async (req: any, res) => {
+    try {
+      const userId = await getUserId(req);
+      const { dateKey, type } = req.body;
+      if (!dateKey || !type) {
+        return res.status(400).json({ message: "dateKey and type are required" });
+      }
+      const result = await storage.toggleSkippedPeriod(userId, dateKey, type);
+      res.json(result);
+    } catch (error: any) {
+      if (error instanceof AuthError) {
+        return res.status(error.statusCode).json({ message: error.message });
+      }
+      console.error("Error toggling skipped period:", error);
+      res.status(500).json({ message: "Failed to toggle skipped period" });
+    }
+  });
+
   // Habit Completions
   app.post("/api/completions", isAuthenticated, async (req: any, res) => {
     try {
@@ -391,6 +424,10 @@ export async function registerRoutes(
       if (habits.length === 0) {
         return res.json({ percentage: 0, totalCompleted: 0, totalHabits: 0 });
       }
+
+      // Fetch skipped periods
+      const userSkipped = await storage.getSkippedPeriodsByUser(userId);
+      const skippedDailyKeys = new Set(userSkipped.filter(s => s.type === 'daily').map(s => s.dateKey));
 
       // Use user's timezone for today's date calculation
       const todayStr = getTodayInTimezone(user?.timezone || null);
@@ -470,6 +507,9 @@ export async function registerRoutes(
       for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
         // Use local timezone for date key
         const dateKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        
+        // Skip dates that are marked as skipped
+        if (skippedDailyKeys.has(dateKey)) continue;
         
         // Count how many daily habits existed on this day and how many were completed
         let completedCount = 0;

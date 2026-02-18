@@ -327,23 +327,25 @@ export default function OverviewPage() {
                   </p>
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-1">
                   {uncompletedHabits.map((habit) => {
                     const category = categories.find((c) => c.id === habit.categoryId);
                     return (
                       <div
                         key={habit.id}
-                        className="flex items-center gap-4 p-3 rounded-lg hover-elevate"
+                        className="flex items-center gap-4 p-4 rounded-lg hover-elevate cursor-pointer active-elevate-2 select-none min-h-[56px]"
+                        onClick={() => handleToggleCompletion(habit.id, habit.isCompleted)}
                         data-testid={`habit-item-${habit.id}`}
                       >
                         <Checkbox
                           checked={habit.isCompleted}
-                          onCheckedChange={() => handleToggleCompletion(habit.id, habit.isCompleted)}
+                          onCheckedChange={() => {}}
+                          className="pointer-events-none"
                           data-testid={`checkbox-habit-${habit.id}`}
                         />
                         <span className="text-2xl">{habit.emoji}</span>
                         <div className="flex-1 min-w-0">
-                          <p className="font-medium truncate">{habit.title}</p>
+                          <p className="font-medium truncate text-base">{habit.title}</p>
                           {category && (
                             <div className="flex items-center gap-1 mt-0.5">
                               <div
