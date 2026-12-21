@@ -1,4 +1,7 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CoachCard, FocusBanner, WeeklyRecapCard } from "@/components/coach";
+import { useCoach } from "@/lib/useCoach";
+import { confetti } from "@/lib/confetti";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import { ChevronDown, PartyPopper, Plus, Shuffle, SkipForward, Sparkles } from "lucide-react";
@@ -35,6 +38,7 @@ function greeting(now: Date, name?: string | null) {
 export default function TodayPage() {
   const now = new Date();
   const { habits, profile, curve, skippedByType, tap, toggleSkip, isLoading } = useHabits();
+  const coach = useCoach();
 
   const { data: overall } = useQuery<{ percentage: number }>({
     queryKey: ["/api/stats/overall", now.getFullYear()],
@@ -66,6 +70,10 @@ export default function TodayPage() {
           <Skeleton className="h-40 w-full rounded-3xl" />
         ) : (
           <>
+            <p className="-mt-1 mb-3 px-1 text-[15px] leading-snug text-muted-foreground" data-testid="text-encouragement">
+              {coach.line}
+            </p>
+
             {/* Hero */}
             <section
               className="animate-rise-in relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-primary/20"
@@ -110,6 +118,9 @@ export default function TodayPage() {
               </div>
             </section>
 
+            <WeeklyRecapCard />
+            <FocusBanner />
+            <CoachCard />
             <BackupReminder />
 
             <WeekStrip daily={byType.daily} curve={curve} skipped={skippedByType.daily} today={day} />
@@ -287,7 +298,16 @@ function ChecklistSection({
   };
   if (habits.length === 0 && !emptyText) return null;
 
-  const todo = habits.filter((h) => !isDone(h, period.key));
+  const { missed, focus } = useCoach();
+  const rank = (h: HabitWithCompletions) => (focus?.id === h.id ? 0 : missed.has(h.id) ? 1 : 2);
+  const todo = habits.filter((h) => !isDone(h, period.key)).sort((a, b) => rank(a) - rank(b));
+
+  // Confetti when the last habit of the day gets checked off.
+  const prevLeft = useRef(todo.length);
+  useEffect(() => {
+    if (celebration && prevLeft.current > 0 && todo.length === 0 && habits.length > 0 && !skipped) confetti();
+    prevLeft.current = todo.length;
+  }, [todo.length, celebration, habits.length, skipped]);
   const done = habits.filter((h) => isDone(h, period.key));
 
   return (
@@ -326,6 +346,15 @@ function ChecklistSection({
               key={h.id}
               habit={h}
               checked={false}
+              meta={
+                focus?.id === h.id ? (
+                  <span className="font-medium text-amber-600">⭐ This week's focus</span>
+                ) : missed.has(h.id) && period.type === "daily" ? (
+                  <span className="font-medium text-orange-600" data-testid={`missed-${h.id}`}>
+                    Missed last time · don't miss twice
+                  </span>
+                ) : undefined
+              }
               leaveOnCheck={wouldComplete(h, period.key)}
               progress={progressIn(h, period.key)}
               onToggle={() => onToggle(h)}

@@ -30,6 +30,7 @@ import SettingsPage from "@/pages/settings";
 import ReorderPage from "@/pages/reorder";
 import ReviewPage from "@/pages/review";
 import { useAppBadge } from "@/lib/badge";
+import { AchievementWatcher } from "@/components/coach";
 
 // When the app comes back to the foreground on a new day, reload so
 // "today" and the grades are current.
@@ -169,6 +170,7 @@ function Shell() {
       <AddHabit />
       <HabitEditor />
       <DeleteHabitConfirm />
+      <AchievementWatcher />
       <TabBar />
     </YearProvider>
   );

@@ -6,6 +6,7 @@ import { GradeChip, GradeRing } from "@/components/grade-ring";
 import { HabitIcon } from "@/components/habit-row";
 import { useYear } from "@/components/year-provider";
 import { useHabits } from "@/lib/useHabits";
+import { useCoach } from "@/lib/useCoach";
 import { applyCurve, calculateGrade, gradeHex } from "@/lib/gradeUtils";
 import { dailyAverage, habitStreaks, habitYearStat, unitName, type Stat } from "@/lib/periods";
 import type { HabitType, HabitWithCompletions } from "@shared/schema";
@@ -19,6 +20,7 @@ export default function ReviewPage() {
   const now = new Date();
   const { selectedYear: year } = useYear();
   const { habits, curve, skippedByType } = useHabits();
+  const { achievements } = useCoach();
 
   const data = useMemo(() => {
     const daily = habits.filter((h) => h.type === "daily");
@@ -191,7 +193,34 @@ export default function ReviewPage() {
             </p>
           </>
         )}
+
+        {achievements.length > 0 && <Achievements list={achievements} />}
       </PageBody>
+    </>
+  );
+}
+
+function Achievements({ list }: { list: { id: string; emoji: string; title: string; desc: string; earned: boolean; progress?: string }[] }) {
+  const earned = list.filter((a) => a.earned).length;
+  return (
+    <>
+      <SectionTitle>
+        Achievements · {earned} of {list.length}
+      </SectionTitle>
+      <div className="grid grid-cols-3 gap-2" data-testid="achievements">
+        {list.map((a) => (
+          <div
+            key={a.id}
+            className={`rounded-2xl p-2.5 text-center ring-1 ${a.earned ? "bg-card shadow-sm ring-border/50" : "bg-muted/40 ring-transparent"}`}
+            data-testid={`achievement-${a.id}`}
+            data-earned={a.earned ? "yes" : "no"}
+          >
+            <div className={`text-2xl ${a.earned ? "" : "opacity-30 grayscale"}`}>{a.emoji}</div>
+            <p className={`mt-1 text-[12px] font-semibold leading-tight ${a.earned ? "" : "text-muted-foreground"}`}>{a.title}</p>
+            <p className="mt-0.5 text-[10px] leading-tight text-muted-foreground">{a.earned ? a.desc : a.progress ?? a.desc}</p>
+          </div>
+        ))}
+      </div>
     </>
   );
 }

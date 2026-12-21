@@ -8,6 +8,8 @@ import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useYear } from "@/components/year-provider";
 import { useHabits } from "@/lib/useHabits";
+import { saveCoach, useCoach } from "@/lib/useCoach";
+import { recentRecord, suggestionsFor } from "@/lib/coach";
 import { gradeHex } from "@/lib/gradeUtils";
 import { cn } from "@/lib/utils";
 import {
@@ -36,7 +38,8 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
   const now = new Date();
   const [, navigate] = useLocation();
   const { selectedYear } = useYear();
-  const { habits, categories, curve, skippedByType, toggle, tap, updateHabit, deleteHabit, pauseHabit, isLoading } = useHabits();
+  const { habits, categories, curve, skippedByType, toggle, tap, updateHabit, deleteHabit, pauseHabit, patchHabit, isLoading } = useHabits();
+  const coach = useCoach();
   const [editing, setEditing] = useState(false);
 
   const habit = habits.find((h) => h.id === habitId);
@@ -65,6 +68,10 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
   const streaks = habitStreaks(habit, skipped, now);
   const unit = (n: number) => unitName(habit.type, n);
   const paused = isPausedNow(habit, now);
+  const record = recentRecord(habit, skippedByType, now);
+  const dismissedOn = coach.state.dismissed?.[habit.id];
+  const dismissedRecently = !!dismissedOn && (now.getTime() - parseDateKey(dismissedOn).getTime()) / 86400000 < 30;
+  const showSuggestion = !paused && !dismissedRecently && coach.struggling.some((h) => h.id === habit.id);
   const openPause = habit.pauses?.find((p) => p.to === null || p.to >= dateKey(now));
   const pausedSince = openPause ? parseDateKey(openPause.from).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null;
 
@@ -109,6 +116,44 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
             </div>
           </div>
         </div>
+
+        {habit.why && (
+          <p className="mt-3 rounded-2xl bg-card px-4 py-3 text-sm italic text-muted-foreground ring-1 ring-border/50" data-testid="text-why">
+            “{habit.why}”
+          </p>
+        )}
+
+        {showSuggestion && (
+          <section className="mt-4 rounded-2xl bg-orange-500/10 p-4 ring-1 ring-orange-500/25" data-testid="card-suggestion">
+            <p className="text-[11px] font-semibold uppercase tracking-wide text-orange-700 dark:text-orange-300">Coach</p>
+            <p className="text-[15px] font-semibold">This one's been tough lately</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">
+              {record.done} of the last {record.due} {unitName(habit.type, record.due)}. A smaller goal you actually hit builds the habit faster than a big one you miss.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {suggestionsFor(habit).map((sg) => (
+                <button
+                  key={sg.id}
+                  type="button"
+                  onClick={() => (sg.patch === "pause" ? pauseHabit(habit, true) : patchHabit.mutate({ id: habit.id, patch: sg.patch }))}
+                  className="pressable rounded-xl bg-card px-3 py-2 text-left ring-1 ring-border"
+                  data-testid={`suggestion-${sg.id}`}
+                >
+                  <span className="block text-sm font-semibold">{sg.label}</span>
+                  <span className="block text-[11px] text-muted-foreground">{sg.detail}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => saveCoach({ dismissed: { ...(coach.state.dismissed ?? {}), [habit.id]: dateKey(now) } })}
+              className="mt-2.5 text-[13px] font-medium text-muted-foreground"
+              data-testid="button-dismiss-suggestion"
+            >
+              Keep it as is
+            </button>
+          </section>
+        )}
 
         {paused ? (
           <div className="mt-4 flex items-center gap-3 rounded-2xl bg-amber-500/10 p-3.5 ring-1 ring-amber-500/25" data-testid="banner-paused">

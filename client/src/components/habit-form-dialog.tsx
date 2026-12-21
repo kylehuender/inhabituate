@@ -48,10 +48,15 @@ const habitFormSchema = z.object({
   categoryId: z.string().nullable(),
   days: z.array(z.number()).min(1, "Pick at least one day"),
   timesPerWeek: z.number().min(1).max(7),
+  why: z.string().max(200),
 });
 
 type HabitFormValues = z.infer<typeof habitFormSchema>;
-type HabitSubmit = Omit<HabitFormValues, "days" | "timesPerWeek"> & { days: number[] | null; timesPerWeek: number | null };
+type HabitSubmit = Omit<HabitFormValues, "days" | "timesPerWeek" | "why"> & {
+  days: number[] | null;
+  timesPerWeek: number | null;
+  why: string | null;
+};
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
@@ -101,6 +106,7 @@ export function HabitFormDialog({
       categoryId: null,
       days: ALL_DAYS,
       timesPerWeek: 1,
+      why: "",
     },
   });
 
@@ -117,6 +123,7 @@ export function HabitFormDialog({
           categoryId: habit.categoryId,
           days: habit.days?.length ? habit.days : ALL_DAYS,
           timesPerWeek: habit.timesPerWeek || 1,
+          why: habit.why ?? "",
         });
       } else {
         form.reset({
@@ -126,6 +133,7 @@ export function HabitFormDialog({
           categoryId: null,
           days: ALL_DAYS,
           timesPerWeek: 1,
+          why: "",
         });
       }
     }
@@ -143,6 +151,7 @@ export function HabitFormDialog({
       categoryId: data.categoryId,
       days: data.type === "daily" && data.days.length < 7 ? [...data.days].sort() : null,
       timesPerWeek: data.type === "weekly" && data.timesPerWeek > 1 ? data.timesPerWeek : null,
+      why: data.why.trim() || null,
     });
     if (!isLoading) {
       handleOpenChange(false);
@@ -446,6 +455,27 @@ export function HabitFormDialog({
                       );
                     })}
                   </div>
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
+              name="why"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-[13px] text-muted-foreground">Why it matters (optional)</FormLabel>
+                  <FormControl>
+                    <Input
+                      placeholder="e.g. So I have energy for my kids"
+                      className="h-12 rounded-2xl text-base"
+                      autoComplete="off"
+                      maxLength={200}
+                      {...field}
+                      data-testid="input-habit-why"
+                    />
+                  </FormControl>
+                  <FormDescription className="text-xs">The coach reminds you of this when the habit slips.</FormDescription>
                 </FormItem>
               )}
             />

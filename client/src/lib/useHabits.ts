@@ -13,6 +13,7 @@ export type HabitInput = {
   categoryId: string | null;
   days?: number[] | null;
   timesPerWeek?: number | null;
+  why?: string | null;
 };
 
 function refreshStats() {
@@ -139,6 +140,16 @@ export function useHabits() {
     onError: () => toast({ title: "Couldn't delete habit", variant: "destructive" }),
   });
 
+  /** Change a few fields of a habit (used by the coach's one-tap suggestions). */
+  const patchHabit = useMutation({
+    mutationFn: ({ id, patch }: { id: string; patch: Record<string, unknown> }) => apiRequest("PATCH", `/api/habits/${id}`, patch),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      refreshStats();
+      toast({ title: "Schedule updated", description: "Fresh start. You've got this." });
+    },
+  });
+
   const setPauses = useMutation({
     mutationFn: ({ id, pauses }: { id: string; pauses: Habit["pauses"] }) => apiRequest("PATCH", `/api/habits/${id}`, { pauses }),
     onSuccess: () => {
@@ -220,6 +231,7 @@ export function useHabits() {
     updateHabit,
     deleteHabit,
     pauseHabit,
+    patchHabit,
     reorder,
     notes: notesQ.data ?? {},
     setNote,

@@ -27,6 +27,8 @@ export type Habit = {
   timesPerWeek?: number | null;
   /** Paused stretches (YYYY-MM-DD, inclusive). `to: null` means still paused. */
   pauses?: HabitPause[];
+  /** Why this habit matters to you (shown when it's slipping). */
+  why?: string | null;
 };
 
 export type HabitPause = { from: string; to: string | null };
@@ -74,4 +76,11 @@ export type User = {
   badgeEnabled?: boolean;
   /** YYYY-MM-DD the app was first opened. */
   startedAt?: string | null;
+  /** The coach's memory: recap seen, weekly focus, dismissed tips, celebrated achievements. */
+  coach?: {
+    recapSeen?: string;
+    focus?: { habitId: string; week: string } | null;
+    dismissed?: Record<string, string>;
+    seen?: string[];
+  };
 };

@@ -212,6 +212,7 @@ function pickHabitFields(body: any): Partial<Habit> {
     const n = Math.round(Number(body.timesPerWeek));
     out.timesPerWeek = n >= 2 && n <= 7 ? n : null;
   }
+  if (body && "why" in body) out.why = typeof body.why === "string" && body.why.trim() ? body.why.trim().slice(0, 200) : null;
   if (body && Array.isArray(body.pauses)) {
     out.pauses = body.pauses
       .filter((x: any) => typeof x?.from === "string" && (x.to === null || typeof x.to === "string"))
@@ -255,6 +256,7 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
       "lastBackupAt",
       "backupSnoozeUntil",
       "badgeEnabled",
+      "coach",
     ] as const;
     const profile = { ...data.profile };
     for (const k of allowed) if (body && k in body) (profile as any)[k] = body[k];
@@ -299,6 +301,7 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
         order: Math.max(-1, ...data.habits.map((h, i) => h.order ?? i)) + 1,
         ...(fields.days !== undefined ? { days: fields.days } : {}),
         ...(fields.timesPerWeek !== undefined ? { timesPerWeek: fields.timesPerWeek } : {}),
+        ...(fields.why ? { why: fields.why } : {}),
       };
       saveData({ ...data, habits: [...data.habits, habit] });
       return { status: 201, json: habit };
