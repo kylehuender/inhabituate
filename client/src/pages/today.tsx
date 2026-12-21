@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { ChevronDown, PartyPopper, SkipForward } from "lucide-react";
+import { ChevronDown, PartyPopper, Plus, Shuffle, SkipForward, Sparkles } from "lucide-react";
+import { HABIT_SUGGESTIONS, categoryIdFor, shuffle, unusedSuggestions } from "@/lib/habitSuggestions";
 import { PageBody, PageHeader, SectionTitle } from "@/components/app-shell";
 import { GradeRing } from "@/components/grade-ring";
 import { HabitRow, RowGroup } from "@/components/habit-row";
@@ -152,6 +153,8 @@ export default function TodayPage() {
               sectionId="month"
               defaultCollapsed
             />
+
+            <IdeasCard />
           </>
         )}
       </PageBody>
@@ -331,6 +334,68 @@ function ChecklistSection({
         </div>
       )}
       </>)}
+    </section>
+  );
+}
+
+const TYPE_SHORT: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
+
+/** A handful of popular habits you don't have yet, added with one tap. */
+function IdeasCard() {
+  const { habits, categories, createHabit } = useHabits();
+  const [order, setOrder] = useState(() => shuffle(HABIT_SUGGESTIONS));
+  const ideas = useMemo(() => unusedSuggestions(order, habits).slice(0, 6), [order, habits]);
+  if (ideas.length === 0) return null;
+
+  return (
+    <section className="mt-7" data-testid="card-ideas">
+      <div className="mb-2 flex items-end justify-between px-1">
+        <div>
+          <h2 className="inline-flex items-center gap-1.5 text-[17px] font-semibold">
+            <Sparkles className="h-4 w-4 text-primary" /> Quick add
+          </h2>
+          <p className="text-[13px] text-muted-foreground">Popular habits you could try</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setOrder(shuffle(HABIT_SUGGESTIONS))}
+          className="pressable inline-flex items-center gap-1 text-[13px] font-medium text-primary"
+          data-testid="button-shuffle-ideas"
+        >
+          <Shuffle className="h-3.5 w-3.5" /> Shuffle
+        </button>
+      </div>
+      <div className="overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/60">
+        {ideas.map((idea, i) => (
+          <button
+            key={idea.title}
+            type="button"
+            disabled={createHabit.isPending}
+            onClick={() =>
+              createHabit.mutate({
+                title: idea.title,
+                emoji: idea.emoji,
+                type: idea.type,
+                categoryId: categoryIdFor(idea, categories),
+              })
+            }
+            className={cn(
+              "pressable flex w-full items-center gap-3 px-4 py-3 text-left",
+              i > 0 && "border-t border-border/60",
+            )}
+            data-testid={`button-template-${i}`}
+          >
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-muted text-lg">{idea.emoji}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[15px] font-medium">{idea.title}</span>
+              <span className="block text-[12px] text-muted-foreground">{TYPE_SHORT[idea.type]}</span>
+            </span>
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <Plus className="h-4 w-4" />
+            </span>
+          </button>
+        ))}
+      </div>
     </section>
   );
 }

@@ -1,10 +1,12 @@
 import { useForm } from "react-hook-form";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
-import { SmilePlus } from "lucide-react";
+import { Shuffle, SmilePlus, Sparkles } from "lucide-react";
+import { HABIT_SUGGESTIONS, categoryIdFor, shuffle, unusedSuggestions } from "@/lib/habitSuggestions";
 import { cn } from "@/lib/utils";
 import {
   Dialog,
@@ -37,7 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Habit, Category } from "@shared/schema";
+import type { Habit, Category, HabitWithCompletions } from "@shared/schema";
 
 const habitFormSchema = z.object({
   title: z.string().min(1, "Title is required").max(100),
@@ -69,6 +71,8 @@ export function HabitFormDialog({
 }: HabitFormDialogProps) {
   const isEditing = !!habit;
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
+  const { data: habits = [] } = useQuery<HabitWithCompletions[]>({ queryKey: ["/api/habits"] });
+  const [shuffled, setShuffled] = useState(() => shuffle(HABIT_SUGGESTIONS));
   
   const form = useForm<HabitFormValues>({
     resolver: zodResolver(habitFormSchema),
@@ -83,6 +87,7 @@ export function HabitFormDialog({
   // Reset form when dialog opens or habit changes
   useEffect(() => {
     if (open) {
+      if (!habit) setShuffled(shuffle(HABIT_SUGGESTIONS));
       if (habit) {
         form.reset({
           title: habit.title,
@@ -111,6 +116,13 @@ export function HabitFormDialog({
       handleOpenChange(false);
     }
   };
+
+  const watchedType = form.watch("type");
+  const watchedTitle = form.watch("title");
+  const ideas = useMemo(
+    () => unusedSuggestions(shuffled, habits).filter((s) => s.type === watchedType).slice(0, 10),
+    [shuffled, habits, watchedType],
+  );
 
   const SUGGESTED = ["💪", "🏃", "🧘", "📚", "💧", "🥗", "😴", "✍️", "🙏", "💰", "🎨", "📵"];
   const FREQUENCIES = [
@@ -184,6 +196,49 @@ export function HabitFormDialog({
                 )}
               />
             </div>
+
+            {!isEditing && ideas.length > 0 && (
+              <div data-testid="habit-ideas">
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground">
+                    <Sparkles className="h-3.5 w-3.5" /> Ideas for {watchedType} habits
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShuffled(shuffle(HABIT_SUGGESTIONS))}
+                    className="pressable inline-flex items-center gap-1 text-[13px] font-medium text-primary"
+                    aria-label="Show other ideas"
+                  >
+                    <Shuffle className="h-3.5 w-3.5" /> Shuffle
+                  </button>
+                </div>
+                <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5">
+                  {ideas.map((idea) => {
+                    const selected = watchedTitle === idea.title;
+                    return (
+                      <button
+                        key={idea.title}
+                        type="button"
+                        onClick={() => {
+                          form.setValue("title", idea.title, { shouldValidate: true });
+                          form.setValue("emoji", idea.emoji, { shouldValidate: true });
+                          const cat = categoryIdFor(idea, categories);
+                          if (cat) form.setValue("categoryId", cat);
+                        }}
+                        className={cn(
+                          "pressable inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium ring-1",
+                          selected ? "bg-primary/15 ring-2 ring-primary" : "bg-card ring-border",
+                        )}
+                        data-testid="button-idea"
+                      >
+                        <span>{idea.emoji}</span>
+                        {idea.title}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             <FormField
               control={form.control}
