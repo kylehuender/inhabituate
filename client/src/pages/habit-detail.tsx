@@ -1,24 +1,19 @@
 import { useMemo, useState } from "react";
-import { useQuery, useMutation } from "@tanstack/react-query";
 import { useLocation } from "wouter";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Badge } from "@/components/ui/badge";
-import { CircularGradeChart } from "@/components/circular-grade-chart";
+import { ChevronLeft, ChevronRight, Flame, MoreHorizontal, Pencil, SkipForward, Trash2, Trophy, CheckCheck } from "lucide-react";
+import { PageBody, PageHeader, SectionTitle, YearPill } from "@/components/app-shell";
+import { GradeRing } from "@/components/grade-ring";
+import { HabitIcon } from "@/components/habit-row";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
-import { queryClient, apiRequest } from "@/lib/queryClient";
-import { useToast } from "@/hooks/use-toast";
+import { Skeleton } from "@/components/ui/skeleton";
 import { useYear } from "@/components/year-provider";
 import {
-  formatDateKey,
-  calculatePercentage,
-  getWeekNumber,
-  getMonthName,
-  applyCurve,
-} from "@/lib/gradeUtils";
-import type { User } from "@shared/schema";
-import { ArrowLeft, Edit2, Trash2, Check, SkipForward, ChevronLeft, ChevronRight } from "lucide-react";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -29,563 +24,353 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import type { HabitWithCompletions, Category, SkippedPeriod } from "@shared/schema";
+import { useHabits } from "@/lib/useHabits";
+import { gradeHex } from "@/lib/gradeUtils";
+import { cn } from "@/lib/utils";
+import {
+  createdKey,
+  dateKey,
+  habitStreaks,
+  habitYearStat,
+  makeStat,
+  periodFor,
+  periodsInYear,
+  unitName,
+  type Period,
+} from "@/lib/periods";
+import type { HabitWithCompletions } from "@shared/schema";
 
-interface HabitDetailPageProps {
-  habitId: string;
-}
+const TYPE_LABEL = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" } as const;
+const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
-const WEEKDAY_LABELS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTH_NAMES_FULL = [
-  "January", "February", "March", "April", "May", "June",
-  "July", "August", "September", "October", "November", "December",
-];
-
-function DailyCalendarView({
-  selectedYear,
-  completionMap,
-  skippedKeysSet,
-  habitCreatedKey,
-  todayKey,
-  onToggle,
-}: {
-  selectedYear: number;
-  completionMap: Map<string, boolean>;
-  skippedKeysSet: Set<string>;
-  habitCreatedKey: string;
-  todayKey: string;
-  onToggle: (dateKey: string, completed: boolean) => void;
-}) {
-  const [viewMonth, setViewMonth] = useState(() => {
-    const today = new Date();
-    if (selectedYear === today.getFullYear()) return today.getMonth();
-    return 11;
-  });
-
-  const monthData = useMemo(() => {
-    const firstDay = new Date(selectedYear, viewMonth, 1);
-    const lastDay = new Date(selectedYear, viewMonth + 1, 0);
-    const startDow = firstDay.getDay();
-    const daysInMonth = lastDay.getDate();
-
-    const cells: { day: number | null; key: string; isCompleted: boolean; isSkipped: boolean; isBeforeCreation: boolean; isFuture: boolean }[] = [];
-
-    for (let i = 0; i < startDow; i++) {
-      cells.push({ day: null, key: "", isCompleted: false, isSkipped: false, isBeforeCreation: false, isFuture: false });
-    }
-
-    for (let d = 1; d <= daysInMonth; d++) {
-      const date = new Date(selectedYear, viewMonth, d);
-      const key = formatDateKey(date);
-      const isCompleted = completionMap.get(key) === true;
-      const isSkipped = skippedKeysSet.has(key);
-      const isBeforeCreation = key < habitCreatedKey;
-      const isFuture = key > todayKey;
-      cells.push({ day: d, key, isCompleted, isSkipped, isBeforeCreation, isFuture });
-    }
-
-    return cells;
-  }, [selectedYear, viewMonth, completionMap, skippedKeysSet, habitCreatedKey, todayKey]);
-
-  const canGoPrev = viewMonth > 0;
-  const canGoNext = viewMonth < 11;
-
-  return (
-    <div>
-      <div className="flex items-center justify-between mb-4">
-        <Button variant="ghost" size="icon" onClick={() => setViewMonth(m => m - 1)} disabled={!canGoPrev} data-testid="button-prev-month">
-          <ChevronLeft className="h-4 w-4" />
-        </Button>
-        <span className="text-sm font-semibold" data-testid="text-calendar-month">
-          {MONTH_NAMES_FULL[viewMonth]} {selectedYear}
-        </span>
-        <Button variant="ghost" size="icon" onClick={() => setViewMonth(m => m + 1)} disabled={!canGoNext} data-testid="button-next-month">
-          <ChevronRight className="h-4 w-4" />
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-7 gap-1">
-        {WEEKDAY_LABELS.map(d => (
-          <div key={d} className="text-center text-xs text-muted-foreground font-medium py-1">{d}</div>
-        ))}
-        {monthData.map((cell, i) => {
-          if (cell.day === null) {
-            return <div key={`empty-${i}`} />;
-          }
-          const isActive = !cell.isBeforeCreation && !cell.isFuture && !cell.isSkipped;
-          const isToday = cell.key === todayKey;
-          return (
-            <div
-              key={cell.key}
-              className={`relative flex flex-col items-center justify-center aspect-square rounded-md ${
-                isActive ? "cursor-pointer hover-elevate" : ""
-              } ${cell.isBeforeCreation || cell.isFuture ? "opacity-25" : ""} ${cell.isSkipped ? "opacity-40" : ""}`}
-              onClick={isActive ? () => onToggle(cell.key, !cell.isCompleted) : undefined}
-              data-testid={`calendar-day-${cell.key}`}
-            >
-              <div className={`text-[11px] mb-0.5 ${isToday ? "font-bold" : "text-muted-foreground"}`}>
-                {cell.day}
-              </div>
-              {cell.isSkipped ? (
-                <SkipForward className="h-4 w-4 text-muted-foreground" />
-              ) : cell.isCompleted ? (
-                <div className="w-6 h-6 rounded-full bg-emerald-500 flex items-center justify-center">
-                  <Check className="h-3.5 w-3.5 text-white" />
-                </div>
-              ) : !cell.isBeforeCreation && !cell.isFuture ? (
-                <div className="w-6 h-6 rounded-full border-2 border-muted-foreground/30" />
-              ) : (
-                <div className="w-6 h-6" />
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function WeeklyGridView({
-  selectedYear,
-  completionMap,
-  skippedKeysSet,
-  habitCreatedKey,
-  todayWeekKey,
-  onToggle,
-}: {
-  selectedYear: number;
-  completionMap: Map<string, boolean>;
-  skippedKeysSet: Set<string>;
-  habitCreatedKey: string;
-  todayWeekKey: string;
-  onToggle: (weekKey: string, completed: boolean) => void;
-}) {
-  const weeks = useMemo(() => {
-    const result: { key: string; week: number; isCompleted: boolean; isSkipped: boolean; isBeforeCreation: boolean; isFuture: boolean }[] = [];
-    for (let w = 1; w <= 52; w++) {
-      const key = `${selectedYear}-W${w.toString().padStart(2, "0")}`;
-      const isCompleted = completionMap.get(key) === true;
-      const isSkipped = skippedKeysSet.has(key);
-      const isBeforeCreation = key < habitCreatedKey;
-      const isFuture = key > todayWeekKey;
-      result.push({ key, week: w, isCompleted, isSkipped, isBeforeCreation, isFuture });
-    }
-    return result;
-  }, [selectedYear, completionMap, skippedKeysSet, habitCreatedKey, todayWeekKey]);
-
-  return (
-    <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-2">
-      {weeks.map(w => {
-        const isActive = !w.isBeforeCreation && !w.isFuture && !w.isSkipped;
-        const isCurrent = w.key === todayWeekKey;
-        return (
-          <div
-            key={w.key}
-            className={`flex flex-col items-center p-2 rounded-md ${
-              isActive ? "cursor-pointer hover-elevate" : ""
-            } ${w.isBeforeCreation || w.isFuture ? "opacity-25" : ""} ${w.isSkipped ? "opacity-40" : ""} ${isCurrent ? "ring-1 ring-primary" : ""}`}
-            onClick={isActive ? () => onToggle(w.key, !w.isCompleted) : undefined}
-            data-testid={`week-cell-${w.key}`}
-          >
-            <div className="text-[11px] text-muted-foreground mb-1">W{w.week}</div>
-            {w.isSkipped ? (
-              <SkipForward className="h-5 w-5 text-muted-foreground" />
-            ) : w.isCompleted ? (
-              <div className="w-7 h-7 rounded-full bg-emerald-500 flex items-center justify-center">
-                <Check className="h-4 w-4 text-white" />
-              </div>
-            ) : !w.isBeforeCreation && !w.isFuture ? (
-              <div className="w-7 h-7 rounded-full border-2 border-muted-foreground/30" />
-            ) : (
-              <div className="w-7 h-7" />
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-function MonthlyGridView({
-  selectedYear,
-  completionMap,
-  skippedKeysSet,
-  habitCreatedKey,
-  todayMonthKey,
-  onToggle,
-}: {
-  selectedYear: number;
-  completionMap: Map<string, boolean>;
-  skippedKeysSet: Set<string>;
-  habitCreatedKey: string;
-  todayMonthKey: string;
-  onToggle: (monthKey: string, completed: boolean) => void;
-}) {
-  const months = useMemo(() => {
-    const result: { key: string; month: number; name: string; isCompleted: boolean; isSkipped: boolean; isBeforeCreation: boolean; isFuture: boolean }[] = [];
-    for (let m = 1; m <= 12; m++) {
-      const key = `${selectedYear}-${m.toString().padStart(2, "0")}`;
-      const isCompleted = completionMap.get(key) === true;
-      const isSkipped = skippedKeysSet.has(key);
-      const isBeforeCreation = key < habitCreatedKey;
-      const isFuture = key > todayMonthKey;
-      result.push({ key, month: m, name: getMonthName(m - 1), isCompleted, isSkipped, isBeforeCreation, isFuture });
-    }
-    return result;
-  }, [selectedYear, completionMap, skippedKeysSet, habitCreatedKey, todayMonthKey]);
-
-  return (
-    <div className="grid grid-cols-3 sm:grid-cols-4 gap-3">
-      {months.map(m => {
-        const isActive = !m.isBeforeCreation && !m.isFuture && !m.isSkipped;
-        const isCurrent = m.key === todayMonthKey;
-        return (
-          <div
-            key={m.key}
-            className={`flex flex-col items-center p-3 rounded-md ${
-              isActive ? "cursor-pointer hover-elevate" : ""
-            } ${m.isBeforeCreation || m.isFuture ? "opacity-25" : ""} ${m.isSkipped ? "opacity-40" : ""} ${isCurrent ? "ring-1 ring-primary" : ""}`}
-            onClick={isActive ? () => onToggle(m.key, !m.isCompleted) : undefined}
-            data-testid={`month-cell-${m.key}`}
-          >
-            <div className="text-xs text-muted-foreground mb-2">{m.name}</div>
-            {m.isSkipped ? (
-              <SkipForward className="h-6 w-6 text-muted-foreground" />
-            ) : m.isCompleted ? (
-              <div className="w-10 h-10 rounded-full bg-emerald-500 flex items-center justify-center">
-                <Check className="h-5 w-5 text-white" />
-              </div>
-            ) : !m.isBeforeCreation && !m.isFuture ? (
-              <div className="w-10 h-10 rounded-full border-2 border-muted-foreground/30" />
-            ) : (
-              <div className="w-10 h-10" />
-            )}
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-export default function HabitDetailPage({ habitId }: HabitDetailPageProps) {
-  const { toast } = useToast();
-  const { selectedYear } = useYear();
+export default function HabitDetailPage({ habitId }: { habitId: string }) {
+  const now = new Date();
   const [, navigate] = useLocation();
-  const [isEditing, setIsEditing] = useState(false);
-  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const { selectedYear } = useYear();
+  const { habits, categories, curve, skippedByType, toggle, updateHabit, deleteHabit, isLoading } = useHabits();
+  const [editing, setEditing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const today = new Date();
-  const currentYear = today.getFullYear();
-  const todayKey = formatDateKey(today);
-  const todayWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
-  const todayMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
-
-  const { data: userProfile } = useQuery<User>({
-    queryKey: ["/api/auth/user"],
-  });
-
-  const curveEnabled = userProfile?.curveEnabled ?? false;
-  const curveValue = userProfile?.curveValue ?? 0;
-
-  const { data: habits, isLoading } = useQuery<HabitWithCompletions[]>({
-    queryKey: ["/api/habits"],
-  });
-
-  const { data: categories = [] } = useQuery<Category[]>({
-    queryKey: ["/api/categories"],
-  });
-
-  const { data: skippedPeriods = [] } = useQuery<SkippedPeriod[]>({
-    queryKey: ["/api/skipped-periods"],
-  });
-
-  const habit = useMemo(() => habits?.find(h => h.id === habitId), [habits, habitId]);
-  const category = useMemo(() => categories.find(c => c.id === habit?.categoryId), [categories, habit]);
-
-  const skippedKeysSet = useMemo(() => {
-    if (!habit) return new Set<string>();
-    return new Set(skippedPeriods.filter(s => s.type === habit.type).map(s => s.dateKey));
-  }, [skippedPeriods, habit]);
-
-  const updateHabitMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: { title: string; emoji: string; type: string; categoryId: string | null } }) => {
-      return apiRequest("PATCH", `/api/habits/${id}`, data);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      setIsEditing(false);
-      toast({ title: "Success", description: "Habit updated" });
-    },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to update habit", variant: "destructive" });
-    },
-  });
-
-  const deleteHabitMutation = useMutation({
-    mutationFn: async (id: string) => {
-      return apiRequest("DELETE", `/api/habits/${id}`);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === "/api/stats/overall" });
-      toast({ title: "Success", description: "Habit deleted" });
-      navigate("/");
-    },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to delete habit", variant: "destructive" });
-    },
-  });
-
-  const toggleCompletionMutation = useMutation({
-    mutationFn: async ({ habitId, date, completed }: { habitId: string; date: string; completed: boolean }) => {
-      return apiRequest("POST", "/api/completions", { habitId, date, completed });
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
-      queryClient.invalidateQueries({ predicate: (query) => query.queryKey[0] === "/api/stats/overall" });
-    },
-    onError: () => {
-      toast({ title: "Error", description: "Failed to update", variant: "destructive" });
-    },
-  });
-
-  const allPeriodKeys = useMemo(() => {
-    if (!habit) return [];
-    const keys: string[] = [];
-    const type = habit.type;
-
-    if (type === "daily") {
-      const yearStart = new Date(selectedYear, 0, 1);
-      let endDate: Date;
-      if (selectedYear < currentYear) {
-        endDate = new Date(selectedYear, 11, 31);
-      } else if (selectedYear === currentYear) {
-        endDate = new Date(today);
-      } else {
-        return keys;
-      }
-      for (let d = new Date(yearStart); d <= endDate; d.setDate(d.getDate() + 1)) {
-        keys.push(formatDateKey(new Date(d)));
-      }
-    } else if (type === "weekly") {
-      let endWeek: number;
-      if (selectedYear < currentYear) {
-        endWeek = 52;
-      } else if (selectedYear === currentYear) {
-        endWeek = getWeekNumber(today);
-      } else {
-        return keys;
-      }
-      for (let w = 1; w <= endWeek; w++) {
-        keys.push(`${selectedYear}-W${w.toString().padStart(2, "0")}`);
-      }
-    } else {
-      let endMonth: number;
-      if (selectedYear < currentYear) {
-        endMonth = 12;
-      } else if (selectedYear === currentYear) {
-        endMonth = today.getMonth() + 1;
-      } else {
-        return keys;
-      }
-      for (let m = 1; m <= endMonth; m++) {
-        keys.push(`${selectedYear}-${m.toString().padStart(2, "0")}`);
-      }
-    }
-    return keys;
-  }, [habit, selectedYear, currentYear, today]);
-
-  const habitCreatedKey = useMemo(() => {
-    if (!habit) return "";
-    const createdAt = habit.createdAt || todayKey;
-    if (habit.type === "daily") return createdAt;
-    if (habit.type === "weekly") {
-      const d = new Date(createdAt);
-      return `${d.getFullYear()}-W${getWeekNumber(d).toString().padStart(2, "0")}`;
-    }
-    const d = new Date(createdAt);
-    return `${d.getFullYear()}-${(d.getMonth() + 1).toString().padStart(2, "0")}`;
-  }, [habit, todayKey]);
-
-  const validPeriodKeys = useMemo(() => {
-    return allPeriodKeys.filter(key => key >= habitCreatedKey && !skippedKeysSet.has(key));
-  }, [allPeriodKeys, habitCreatedKey, skippedKeysSet]);
-
-  const completionMap = useMemo(() => {
-    if (!habit) return new Map<string, boolean>();
-    const map = new Map<string, boolean>();
-    habit.completions.forEach(c => map.set(c.date, c.completed));
-    return map;
-  }, [habit]);
-
-  const stats = useMemo(() => {
-    const completed = validPeriodKeys.filter(key => completionMap.get(key) === true).length;
-    const total = validPeriodKeys.length;
-    return { completed, total };
-  }, [validPeriodKeys, completionMap]);
-
-  const rawPercentage = calculatePercentage(stats.completed, stats.total);
-  const percentage = applyCurve(rawPercentage, curveEnabled, curveValue);
-
-  const handleToggle = (dateKey: string, completed: boolean) => {
-    if (!habit) return;
-    toggleCompletionMutation.mutate({ habitId: habit.id, date: dateKey, completed });
-  };
+  const habit = habits.find((h) => h.id === habitId);
 
   if (isLoading) {
     return (
-      <div className="h-full overflow-auto p-6">
-        <Skeleton className="h-8 w-48 mb-4" />
-        <Skeleton className="h-64 w-full" />
-      </div>
+      <PageBody className="pt-16">
+        <Skeleton className="h-48 w-full rounded-2xl" />
+      </PageBody>
     );
   }
 
   if (!habit) {
     return (
-      <div className="h-full overflow-auto p-6">
-        <Button variant="ghost" onClick={() => navigate("/")} data-testid="button-back">
-          <ArrowLeft className="h-4 w-4 mr-2" /> Back
-        </Button>
-        <div className="flex items-center justify-center h-64">
-          <p className="text-muted-foreground">Habit not found.</p>
-        </div>
-      </div>
+      <>
+        <PageHeader back={{ href: "/", label: "Today" }} />
+        <PageBody>
+          <p className="py-16 text-center text-muted-foreground">This habit no longer exists.</p>
+        </PageBody>
+      </>
     );
   }
 
-  const backPath = habit.type === "daily" ? "/daily" : habit.type === "weekly" ? "/weekly" : "/monthly";
+  const skipped = skippedByType[habit.type];
+  const yearStat = habitYearStat(habit, selectedYear, skipped, curve, now);
+  const streaks = habitStreaks(habit, skipped, now);
+  const unit = (n: number) => unitName(habit.type, n);
 
   return (
-    <div className="h-full overflow-auto">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6">
-        <Button variant="ghost" onClick={() => navigate(backPath)} className="mb-4" data-testid="button-back">
-          <ArrowLeft className="h-4 w-4 mr-2" /> Back to {habit.type} habits
-        </Button>
-
-        <div className="flex items-start justify-between gap-4 mb-6 flex-wrap">
-          <div className="flex items-center gap-3">
-            <span className="text-3xl">{habit.emoji}</span>
-            <div>
-              <h1 className="text-2xl font-semibold" data-testid="text-habit-title">{habit.title}</h1>
-              <div className="flex items-center gap-2 mt-1">
-                <Badge variant="secondary" className="text-xs capitalize">{habit.type}</Badge>
-                {category && (
-                  <div className="flex items-center gap-1">
-                    <div className="w-2 h-2 rounded-full" style={{ backgroundColor: category.color }} />
-                    <span className="text-sm text-muted-foreground">{category.name}</span>
-                  </div>
-                )}
-              </div>
+    <>
+      <PageHeader
+        back={{ href: `/${habit.type}`, label: TYPE_LABEL[habit.type] }}
+        right={
+          <>
+            <YearPill />
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <button type="button" className="pressable flex h-9 w-9 items-center justify-center rounded-full bg-card shadow-sm ring-1 ring-border/70" aria-label="Habit options" data-testid="button-habit-menu">
+                  <MoreHorizontal className="h-5 w-5" />
+                </button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-44">
+                <DropdownMenuItem onSelect={() => setEditing(true)} data-testid="button-edit-habit">
+                  <Pencil className="mr-2 h-4 w-4" /> Edit habit
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onSelect={() => setConfirmDelete(true)} className="text-destructive focus:text-destructive" data-testid="button-delete-habit">
+                  <Trash2 className="mr-2 h-4 w-4" /> Delete habit
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+      />
+      <PageBody>
+        <div className="animate-rise-in flex items-center gap-4">
+          <HabitIcon habit={habit} size={64} />
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold leading-tight tracking-tight" data-testid="text-habit-title">
+              {habit.title}
+            </h1>
+            <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-medium">
+              <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{TYPE_LABEL[habit.type]}</span>
+              {habit.category && (
+                <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5" style={{ backgroundColor: `${habit.category.color}1F`, color: habit.category.color }}>
+                  <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: habit.category.color }} />
+                  {habit.category.name}
+                </span>
+              )}
             </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button variant="outline" size="sm" onClick={() => setIsEditing(true)} data-testid="button-edit-habit">
-              <Edit2 className="h-4 w-4 mr-1" /> Edit
-            </Button>
-            <Button variant="outline" size="sm" className="text-destructive" onClick={() => setShowDeleteConfirm(true)} data-testid="button-delete-habit">
-              <Trash2 className="h-4 w-4 mr-1" /> Delete
-            </Button>
           </div>
         </div>
 
-        <Card className="mb-6">
-          <CardContent className="p-6">
-            <div className="flex flex-col items-center">
-              <p className="text-sm text-muted-foreground mb-4">Overall Grade ({selectedYear})</p>
-              <CircularGradeChart percentage={percentage} size={160} />
-              <p className="mt-3 text-sm text-muted-foreground">
-                {stats.completed} of {stats.total} {habit.type === "daily" ? "days" : habit.type === "weekly" ? "weeks" : "months"} completed
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="text-base">{selectedYear} History</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {selectedYear > currentYear ? (
-              <p className="text-sm text-muted-foreground text-center py-8">No data for this year yet.</p>
-            ) : habit.type === "daily" ? (
-              <DailyCalendarView
-                selectedYear={selectedYear}
-                completionMap={completionMap}
-                skippedKeysSet={skippedKeysSet}
-                habitCreatedKey={habitCreatedKey}
-                todayKey={todayKey}
-                onToggle={handleToggle}
+        <section className="mt-5 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-border/50">
+          <div className="flex items-center gap-4">
+            <GradeRing percentage={yearStat.pct} size={96} empty={yearStat.total === 0} />
+            <div className="grid flex-1 grid-cols-1 gap-2.5">
+              <Stat icon={<Flame className="h-4 w-4 text-orange-500" />} label="Current streak" value={`${streaks.current} ${unit(streaks.current)}`} />
+              <Stat icon={<Trophy className="h-4 w-4 text-amber-500" />} label="Best streak" value={`${streaks.best} ${unit(streaks.best)}`} />
+              <Stat
+                icon={<CheckCheck className="h-4 w-4 text-primary" />}
+                label={`${selectedYear} so far`}
+                value={`${yearStat.completed} of ${yearStat.total}`}
               />
-            ) : habit.type === "weekly" ? (
-              <WeeklyGridView
-                selectedYear={selectedYear}
-                completionMap={completionMap}
-                skippedKeysSet={skippedKeysSet}
-                habitCreatedKey={habitCreatedKey}
-                todayWeekKey={selectedYear < currentYear ? `${selectedYear}-W52` : todayWeekKey}
-                onToggle={handleToggle}
+            </div>
+          </div>
+        </section>
+
+        {selectedYear > now.getFullYear() ? (
+          <p className="mt-6 rounded-2xl bg-card p-6 text-center text-sm text-muted-foreground ring-1 ring-border/50">
+            {selectedYear} hasn't started yet.
+          </p>
+        ) : habit.type === "daily" ? (
+          <DailyHistory habit={habit} year={selectedYear} skipped={skipped} now={now} onToggle={(k, v) => toggle(habit.id, k, v)} curve={curve} />
+        ) : (
+          <PeriodHistory habit={habit} year={selectedYear} skipped={skipped} now={now} onToggle={(k, v) => toggle(habit.id, k, v)} />
+        )}
+
+        <Legend />
+      </PageBody>
+
+      <HabitFormDialog
+        open={editing}
+        onOpenChange={setEditing}
+        onSubmit={(data) => updateHabit.mutate({ id: habit.id, data }, { onSuccess: () => setEditing(false) })}
+        categories={categories}
+        habit={habit}
+        isLoading={updateHabit.isPending}
+      />
+
+      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete “{habit.title}”?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the habit and all of its check-offs. This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteHabit.mutate(habit.id, { onSuccess: () => navigate(`/${habit.type}`) })}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-delete"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}
+
+function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
+  return (
+    <div className="flex items-center gap-2.5">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted">{icon}</span>
+      <div className="min-w-0 leading-tight">
+        <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+        <p className="tabular text-[15px] font-semibold">{value}</p>
+      </div>
+    </div>
+  );
+}
+
+type CellState = "done" | "missed" | "skipped" | "future" | "inactive";
+
+function cellState(habit: HabitWithCompletions, key: string, done: Set<string>, skipped: Set<string>, currentKey: string, startKey: string): CellState {
+  if (key < startKey) return "inactive";
+  if (key > currentKey) return "future";
+  if (skipped.has(key)) return "skipped";
+  return done.has(key) ? "done" : "missed";
+}
+
+function Cell({ state, label, isNow, onClick, size = 40 }: { state: CellState; label: string; isNow: boolean; onClick?: () => void; size?: number }) {
+  const canTap = state === "done" || state === "missed";
+  return (
+    <button
+      type="button"
+      disabled={!canTap}
+      onClick={onClick}
+      className={cn(
+        "pressable tabular flex items-center justify-center rounded-full text-[13px] font-semibold transition-colors",
+        state === "done" && "bg-primary text-primary-foreground",
+        state === "missed" && "bg-muted text-foreground/70",
+        state === "skipped" && "border border-dashed border-muted-foreground/40 text-muted-foreground",
+        (state === "future" || state === "inactive") && "text-muted-foreground/35",
+        isNow && state !== "done" && "ring-2 ring-primary ring-offset-2 ring-offset-card",
+      )}
+      style={{ width: size, height: size }}
+      aria-label={`${label}: ${state}`}
+    >
+      {state === "skipped" ? <SkipForward className="h-3.5 w-3.5" /> : label}
+    </button>
+  );
+}
+
+function useDoneSet(habit: HabitWithCompletions) {
+  return useMemo(() => new Set(habit.completions.filter((c) => c.completed).map((c) => c.date)), [habit.completions]);
+}
+
+/** Month calendar (tap past days to fix them) plus a by-month summary. */
+function DailyHistory({
+  habit,
+  year,
+  skipped,
+  now,
+  onToggle,
+  curve,
+}: {
+  habit: HabitWithCompletions;
+  year: number;
+  skipped: Set<string>;
+  now: Date;
+  onToggle: (key: string, next: boolean) => void;
+  curve: { enabled: boolean; value: number };
+}) {
+  const done = useDoneSet(habit);
+  const [month, setMonth] = useState(() => (year === now.getFullYear() ? now.getMonth() : year < now.getFullYear() ? 11 : 0));
+  const currentKey = dateKey(now);
+  const startKey = createdKey(habit);
+
+  const first = new Date(year, month, 1);
+  const lead = (first.getDay() + 6) % 7; // Monday first
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const cells: (string | null)[] = [...Array(lead).fill(null), ...Array.from({ length: daysInMonth }, (_, i) => dateKey(new Date(year, month, i + 1)))];
+
+  const byMonth = Array.from({ length: 12 }, (_, m) => {
+    let total = 0;
+    let completed = 0;
+    const n = new Date(year, m + 1, 0).getDate();
+    for (let d = 1; d <= n; d++) {
+      const k = dateKey(new Date(year, m, d));
+      const st = cellState(habit, k, done, skipped, currentKey, startKey);
+      if (st === "done" || st === "missed") total++;
+      if (st === "done") completed++;
+    }
+    return makeStat(completed, total, curve);
+  });
+
+  return (
+    <>
+      <SectionTitle>History</SectionTitle>
+      <section className="rounded-2xl bg-card p-4 shadow-sm ring-1 ring-border/50">
+        <div className="mb-3 flex items-center justify-between">
+          <button type="button" className="pressable rounded-full p-1.5 text-muted-foreground disabled:opacity-30" onClick={() => setMonth((m) => m - 1)} disabled={month === 0} aria-label="Previous month">
+            <ChevronLeft className="h-5 w-5" />
+          </button>
+          <p className="font-semibold">{first.toLocaleDateString(undefined, { month: "long", year: "numeric" })}</p>
+          <button type="button" className="pressable rounded-full p-1.5 text-muted-foreground disabled:opacity-30" onClick={() => setMonth((m) => m + 1)} disabled={month === 11} aria-label="Next month">
+            <ChevronRight className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="grid grid-cols-7 justify-items-center gap-y-1.5">
+          {WEEKDAY_LETTERS.map((d, i) => (
+            <span key={i} className="pb-1 text-[11px] font-semibold text-muted-foreground">
+              {d}
+            </span>
+          ))}
+          {cells.map((k, i) =>
+            k ? (
+              <Cell
+                key={k}
+                label={String(Number(k.slice(8)))}
+                state={cellState(habit, k, done, skipped, currentKey, startKey)}
+                isNow={k === currentKey}
+                onClick={() => onToggle(k, !done.has(k))}
               />
             ) : (
-              <MonthlyGridView
-                selectedYear={selectedYear}
-                completionMap={completionMap}
-                skippedKeysSet={skippedKeysSet}
-                habitCreatedKey={habitCreatedKey}
-                todayMonthKey={selectedYear < currentYear ? `${selectedYear}-12` : todayMonthKey}
-                onToggle={handleToggle}
-              />
-            )}
-          </CardContent>
-        </Card>
-
-        <div className="flex items-center justify-center gap-6 mb-6 text-sm text-muted-foreground">
-          <div className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded-full bg-emerald-500 flex items-center justify-center">
-              <Check className="h-3 w-3 text-white" />
-            </div>
-            <span>Completed</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <div className="w-5 h-5 rounded-full border-2 border-muted-foreground/30" />
-            <span>Missed</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <SkipForward className="h-4 w-4 text-muted-foreground" />
-            <span>Skipped</span>
-          </div>
+              <span key={`e${i}`} />
+            ),
+          )}
         </div>
+      </section>
 
-        <HabitFormDialog
-          open={isEditing}
-          onOpenChange={setIsEditing}
-          onSubmit={(data) => updateHabitMutation.mutate({ id: habit.id, data })}
-          categories={categories}
-          habit={habit}
-          isLoading={updateHabitMutation.isPending}
-        />
+      <SectionTitle>By month</SectionTitle>
+      <section className="rounded-2xl bg-card p-4 shadow-sm ring-1 ring-border/50">
+        <div className="flex h-28 items-end justify-between gap-1.5">
+          {byMonth.map((s, m) => (
+            <button key={m} type="button" onClick={() => setMonth(m)} className="pressable flex h-full flex-1 flex-col items-center justify-end gap-1">
+              <div className="flex w-full flex-1 items-end overflow-hidden rounded-md bg-muted">
+                <div className="w-full rounded-md transition-[height] duration-500" style={{ height: s.total ? `${Math.max(4, s.pct)}%` : 0, backgroundColor: gradeHex(s.pct) }} />
+              </div>
+              <span className={cn("text-[10px] font-medium", m === month ? "text-foreground" : "text-muted-foreground")}>
+                {new Date(year, m, 1).toLocaleDateString(undefined, { month: "narrow" })}
+              </span>
+            </button>
+          ))}
+        </div>
+      </section>
+    </>
+  );
+}
 
-        <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete Habit</AlertDialogTitle>
-              <AlertDialogDescription>
-                Are you sure you want to delete &quot;{habit.title}&quot;? This action cannot be undone and all completion history will be lost.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                onClick={() => deleteHabitMutation.mutate(habit.id)}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                data-testid="button-confirm-delete"
-              >
-                Delete
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-      </div>
+/** Every week (or month) of the year as a tappable chip. */
+function PeriodHistory({
+  habit,
+  year,
+  skipped,
+  now,
+  onToggle,
+}: {
+  habit: HabitWithCompletions;
+  year: number;
+  skipped: Set<string>;
+  now: Date;
+  onToggle: (key: string, next: boolean) => void;
+}) {
+  const done = useDoneSet(habit);
+  const periods: Period[] = periodsInYear(habit.type, year);
+  const currentKey = periodFor(habit.type, now).key;
+  const startKey = createdKey(habit);
+  return (
+    <>
+      <SectionTitle>{year} history</SectionTitle>
+      <section className="rounded-2xl bg-card p-4 shadow-sm ring-1 ring-border/50">
+        <div className={cn("grid justify-items-center gap-2", habit.type === "weekly" ? "grid-cols-7" : "grid-cols-4")}>
+          {periods.map((p) => (
+            <div key={p.key} className="flex flex-col items-center gap-1">
+              <Cell
+                label={habit.type === "weekly" ? String(Number(p.key.slice(6))) : p.short}
+                state={cellState(habit, p.key, done, skipped, currentKey, startKey)}
+                isNow={p.key === currentKey}
+                onClick={() => onToggle(p.key, !done.has(p.key))}
+                size={habit.type === "weekly" ? 38 : 56}
+              />
+            </div>
+          ))}
+        </div>
+        {habit.type === "weekly" && <p className="mt-3 text-center text-[11px] text-muted-foreground">Numbers are week numbers. Weeks run Monday to Sunday.</p>}
+      </section>
+    </>
+  );
+}
+
+function Legend() {
+  return (
+    <div className="mt-4 flex items-center justify-center gap-4 text-xs text-muted-foreground">
+      <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-primary" /> Done</span>
+      <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-muted ring-1 ring-border" /> Missed</span>
+      <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full border border-dashed border-muted-foreground/50" /> Skipped</span>
     </div>
   );
 }

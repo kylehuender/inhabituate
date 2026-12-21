@@ -21,7 +21,7 @@ const DialogOverlay = React.forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      "fixed inset-0 z-50 bg-black/80 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
+      "fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0",
       className
     )}
     {...props}
@@ -52,6 +52,34 @@ const DialogContent = React.forwardRef<
   </DialogPortal>
 ))
 DialogContent.displayName = DialogPrimitive.Content.displayName
+
+/** Bottom sheet on phones, centred dialog on larger screens. */
+const DialogSheetContent = React.forwardRef<
+  React.ElementRef<typeof DialogPrimitive.Content>,
+  React.ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
+>(({ className, children, ...props }, ref) => (
+  <DialogPortal>
+    <DialogOverlay />
+    <DialogPrimitive.Content
+      ref={ref}
+      className={cn(
+        "fixed z-50 flex max-h-[92dvh] w-full flex-col overflow-y-auto bg-card shadow-2xl duration-300 data-[state=open]:animate-in data-[state=closed]:animate-out",
+        "inset-x-0 bottom-0 rounded-t-[28px] px-5 pt-2 pb-[calc(1.25rem+env(safe-area-inset-bottom))] data-[state=closed]:slide-out-to-bottom data-[state=open]:slide-in-from-bottom",
+        "sm:inset-x-auto sm:bottom-auto sm:left-1/2 sm:top-1/2 sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-3xl sm:p-6 sm:data-[state=open]:fade-in-0 sm:data-[state=open]:zoom-in-95",
+        className
+      )}
+      {...props}
+    >
+      <div className="mx-auto mb-3 h-1.5 w-10 shrink-0 rounded-full bg-muted-foreground/25 sm:hidden" aria-hidden />
+      {children}
+      <DialogPrimitive.Close className="absolute right-4 top-4 rounded-full bg-muted p-1.5 text-muted-foreground transition-opacity hover:opacity-100 focus:outline-none">
+        <X className="h-4 w-4" />
+        <span className="sr-only">Close</span>
+      </DialogPrimitive.Close>
+    </DialogPrimitive.Content>
+  </DialogPortal>
+))
+DialogSheetContent.displayName = "DialogSheetContent"
 
 const DialogHeader = ({
   className,
@@ -115,6 +143,7 @@ export {
   DialogClose,
   DialogTrigger,
   DialogContent,
+  DialogSheetContent,
   DialogHeader,
   DialogFooter,
   DialogTitle,

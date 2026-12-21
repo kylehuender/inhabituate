@@ -18,6 +18,7 @@ import {
   applyCurve,
 } from "@/lib/gradeUtils";
 import type { User } from "@shared/schema";
+import { habitYearStat, parseDateKey, periodFor, periodKeyFor, periodsInYear } from "@/lib/periods";
 import { Edit2, Trash2, ChevronLeft, ChevronRight, MoreVertical, SkipForward } from "lucide-react";
 import {
   AlertDialog,
@@ -41,6 +42,8 @@ type HabitType = "daily" | "weekly" | "monthly";
 interface HabitGridPageProps {
   type: HabitType;
   title: string;
+  /** Shown inside the Daily/Weekly/Monthly screen: no page title. */
+  embedded?: boolean;
 }
 
 function getColumnCountForWidth(width: number, type: HabitType): number {
@@ -68,7 +71,7 @@ function useResponsiveColumnCount(type: HabitType): number {
   return columnCount;
 }
 
-export default function HabitGridPage({ type, title }: HabitGridPageProps) {
+export default function HabitGridPage({ type, title, embedded = false }: HabitGridPageProps) {
   const { toast } = useToast();
   const { selectedYear } = useYear();
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
@@ -232,130 +235,23 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     },
   });
 
-  // Generate date columns based on type - always returns exactly visibleCount columns
+  // The visible window of days/weeks/months, centred on now (shifted by the arrows).
   const columns = useMemo(() => {
-    const cols: { key: string; label: string; subLabel: string; isCurrent: boolean; isPast: boolean }[] = [];
-    const todayKey = formatDateKey(today);
-    const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
-    const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
-
-    if (type === "daily") {
-      // Calculate total days in the year
-      const yearStart = new Date(selectedYear, 0, 1);
-      const yearEnd = new Date(selectedYear, 11, 31);
-      const totalDays = Math.ceil((yearEnd.getTime() - yearStart.getTime()) / (1000 * 60 * 60 * 24)) + 1;
-      
-      // Calculate base index (0-indexed from Jan 1)
-      let baseIndex: number;
-      if (isCurrentYear) {
-        const dayOfYear = Math.ceil((today.getTime() - yearStart.getTime()) / (1000 * 60 * 60 * 24));
-        baseIndex = dayOfYear - offset;
-      } else if (selectedYear < currentYear) {
-        baseIndex = totalDays - 1 - offset;
-      } else {
-        baseIndex = offset;
-      }
-      
-      // Calculate window start (center the window around baseIndex)
-      let windowStart = baseIndex - Math.floor(visibleCount / 2);
-      
-      // Clamp window to stay within year bounds
-      windowStart = Math.max(0, Math.min(totalDays - visibleCount, windowStart));
-      
-      // Generate exactly visibleCount columns
-      for (let i = 0; i < visibleCount; i++) {
-        const dayIndex = windowStart + i;
-        if (dayIndex < 0 || dayIndex >= totalDays) continue;
-        
-        const date = new Date(yearStart);
-        date.setDate(date.getDate() + dayIndex);
-        
-        const key = formatDateKey(date);
-        const isCurrent = key === todayKey && isCurrentYear;
-        const isPast = isCurrentYear ? key < todayKey : selectedYear < currentYear;
-        cols.push({
-          key,
-          label: date.getDate().toString(),
-          subLabel: getMonthName(date.getMonth()),
-          isCurrent,
-          isPast,
-        });
-      }
-    } else if (type === "weekly") {
-      const totalWeeks = 52;
-      
-      // Calculate base week (1-indexed)
-      let baseWeek: number;
-      if (isCurrentYear) {
-        baseWeek = getWeekNumber(today) - offset;
-      } else if (selectedYear < currentYear) {
-        baseWeek = totalWeeks - offset;
-      } else {
-        baseWeek = 1 + offset;
-      }
-      
-      // Calculate window start (0-indexed for calculation, then convert to 1-indexed)
-      let windowStart = baseWeek - 1 - Math.floor(visibleCount / 2);
-      
-      // Clamp window to stay within bounds
-      windowStart = Math.max(0, Math.min(totalWeeks - visibleCount, windowStart));
-      
-      // Generate exactly visibleCount columns
-      for (let i = 0; i < visibleCount; i++) {
-        const weekIndex = windowStart + i;
-        if (weekIndex < 0 || weekIndex >= totalWeeks) continue;
-        
-        const weekNum = weekIndex + 1;
-        const key = `${selectedYear}-W${weekNum.toString().padStart(2, "0")}`;
-        const isCurrent = key === currentWeekKey && isCurrentYear;
-        const isPast = isCurrentYear ? key < currentWeekKey : selectedYear < currentYear;
-        cols.push({
-          key,
-          label: `W${weekNum}`,
-          subLabel: selectedYear.toString(),
-          isCurrent,
-          isPast,
-        });
-      }
-    } else {
-      const totalMonths = 12;
-      
-      // Calculate base month (0-indexed)
-      let baseMonth: number;
-      if (isCurrentYear) {
-        baseMonth = today.getMonth() - offset;
-      } else if (selectedYear < currentYear) {
-        baseMonth = 11 - offset;
-      } else {
-        baseMonth = offset;
-      }
-      
-      // Calculate window start
-      let windowStart = baseMonth - Math.floor(visibleCount / 2);
-      
-      // Clamp window to stay within bounds
-      windowStart = Math.max(0, Math.min(totalMonths - visibleCount, windowStart));
-      
-      // Generate exactly visibleCount columns
-      for (let i = 0; i < visibleCount; i++) {
-        const monthIndex = windowStart + i;
-        if (monthIndex < 0 || monthIndex >= totalMonths) continue;
-        
-        const key = `${selectedYear}-${(monthIndex + 1).toString().padStart(2, "0")}`;
-        const isCurrent = key === currentMonthKey && isCurrentYear;
-        const isPast = isCurrentYear ? key < currentMonthKey : selectedYear < currentYear;
-        cols.push({
-          key,
-          label: getMonthName(monthIndex),
-          subLabel: selectedYear.toString(),
-          isCurrent,
-          isPast,
-        });
-      }
-    }
-
-    return cols;
-  }, [type, offset, today, currentYear, selectedYear, isCurrentYear, visibleCount]);
+    const all = periodsInYear(type, selectedYear);
+    const curKey = periodFor(type, today).key;
+    let base = all.findIndex((p) => p.key === curKey);
+    if (base < 0) base = selectedYear < currentYear ? all.length - 1 : 0;
+    base -= offset;
+    const start = Math.max(0, Math.min(all.length - visibleCount, base - Math.floor(visibleCount / 2)));
+    return all.slice(start, start + visibleCount).map((p) => ({
+      key: p.key,
+      label: p.short,
+      subLabel: type === "daily" ? getMonthName(p.start.getMonth()) : type === "weekly" ? `${getMonthName(p.start.getMonth())} ${p.start.getDate()}` : String(selectedYear),
+      isCurrent: p.key === curKey,
+      isPast: p.key < curKey,
+    }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [type, offset, selectedYear, currentYear, visibleCount]);
 
   // Filter habits by type
   const filteredHabits = useMemo(() => {
@@ -366,24 +262,8 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   // Get today's date key for comparison
   const todayKey = formatDateKey(today);
 
-  // Helper to check if a column date is in the past or current (not future) - within selected year
-  const isDateKeyPastOrCurrent = (dateKey: string): boolean => {
-    // For past years, all dates are "past" (completed tracking period)
-    if (selectedYear < currentYear) return true;
-    // For future years, all dates are "future" (no tracking yet, but grid shows for planning)
-    if (selectedYear > currentYear) return false;
-    
-    // Current year - compare with today
-    if (type === "daily") {
-      return dateKey <= todayKey;
-    } else if (type === "weekly") {
-      const currentWeekKey = `${today.getFullYear()}-W${getWeekNumber(today).toString().padStart(2, "0")}`;
-      return dateKey <= currentWeekKey;
-    } else {
-      const currentMonthKey = `${today.getFullYear()}-${(today.getMonth() + 1).toString().padStart(2, "0")}`;
-      return dateKey <= currentMonthKey;
-    }
-  };
+  // A column is open for check-offs if it isn't in the future.
+  const isDateKeyPastOrCurrent = (dateKey: string): boolean => dateKey <= periodFor(type, today).key;
 
   // Helper to check if a date key is within the selected year
   const isInSelectedYear = (dateKey: string): boolean => {
@@ -393,20 +273,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   // Check if the selected year is in the future (for showing empty planning grid)
   const isFutureYear = selectedYear > currentYear;
 
-  // Helper to check if a column date is on or after habit creation
-  const isDateKeyAfterCreation = (dateKey: string, createdAt: string): boolean => {
-    if (type === "daily") {
-      return dateKey >= createdAt;
-    } else if (type === "weekly") {
-      const createdDate = new Date(createdAt);
-      const createdWeekKey = `${createdDate.getFullYear()}-W${getWeekNumber(createdDate).toString().padStart(2, "0")}`;
-      return dateKey >= createdWeekKey;
-    } else {
-      const createdDate = new Date(createdAt);
-      const createdMonthKey = `${createdDate.getFullYear()}-${(createdDate.getMonth() + 1).toString().padStart(2, "0")}`;
-      return dateKey >= createdMonthKey;
-    }
-  };
+  // Helper to check if a column is on or after the habit was added
+  const isDateKeyAfterCreation = (dateKey: string, createdAt: string): boolean =>
+    dateKey >= periodKeyFor(type, parseDateKey(createdAt));
 
   // Calculate column stats (percentage for each date) - skip skipped columns
   const columnStats = useMemo(() => {
@@ -438,80 +307,15 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
     return stats;
   }, [columns, filteredHabits, todayKey, type, skippedKeysSet]);
 
-  // Calculate habit stats (percentage for each habit - count ALL periods since creation within selected year)
+  // Each habit's grade for the year (curve applied when displayed)
   const habitStats = useMemo(() => {
     const stats: Record<string, { completed: number; total: number }> = {};
-
-    // Generate all period keys for the selected year up to today (or end of year for past years)
-    const generateAllPeriodKeys = (): string[] => {
-      const keys: string[] = [];
-      
-      if (type === "daily") {
-        const yearStart = new Date(selectedYear, 0, 1);
-        let endDate: Date;
-        if (selectedYear < currentYear) {
-          endDate = new Date(selectedYear, 11, 31);
-        } else if (selectedYear === currentYear) {
-          endDate = new Date(today);
-        } else {
-          return keys; // Future year, no periods yet
-        }
-        
-        for (let d = new Date(yearStart); d <= endDate; d.setDate(d.getDate() + 1)) {
-          keys.push(formatDateKey(new Date(d)));
-        }
-      } else if (type === "weekly") {
-        let endWeek: number;
-        if (selectedYear < currentYear) {
-          endWeek = 52;
-        } else if (selectedYear === currentYear) {
-          endWeek = getWeekNumber(today);
-        } else {
-          return keys;
-        }
-        
-        for (let w = 1; w <= endWeek; w++) {
-          keys.push(`${selectedYear}-W${w.toString().padStart(2, "0")}`);
-        }
-      } else {
-        let endMonth: number;
-        if (selectedYear < currentYear) {
-          endMonth = 12;
-        } else if (selectedYear === currentYear) {
-          endMonth = today.getMonth() + 1;
-        } else {
-          return keys;
-        }
-        
-        for (let m = 1; m <= endMonth; m++) {
-          keys.push(`${selectedYear}-${m.toString().padStart(2, "0")}`);
-        }
-      }
-      
-      return keys;
-    };
-    
-    const allPeriodKeys = generateAllPeriodKeys();
-
     filteredHabits.forEach((habit) => {
-      const createdAt = habit.createdAt || todayKey;
-      
-      // Filter to only periods after habit creation and not skipped
-      const validKeys = allPeriodKeys.filter((key) => 
-        isDateKeyAfterCreation(key, createdAt) && !skippedKeysSet.has(key)
-      );
-      
-      const total = validKeys.length;
-      const completed = validKeys.filter((key) => {
-        const completion = habit.completions.find((c) => c.date === key);
-        return completion?.completed;
-      }).length;
-
+      const { completed, total } = habitYearStat(habit, selectedYear, skippedKeysSet);
       stats[habit.id] = { completed, total };
     });
-
     return stats;
-  }, [filteredHabits, todayKey, type, selectedYear, currentYear, today, skippedKeysSet]);
+  }, [filteredHabits, selectedYear, skippedKeysSet]);
 
   const getCompletionStatus = (habitId: string, dateKey: string): boolean => {
     const habit = filteredHabits.find((h) => h.id === habitId);
@@ -540,9 +344,9 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
   };
 
   return (
-    <div className="h-full flex flex-col px-4 sm:px-6 py-4 sm:py-8 overflow-hidden">
-      <div className="flex items-center justify-between mb-4 gap-2 flex-wrap flex-shrink-0">
-        <h1 className="text-2xl font-semibold">{title}</h1>
+    <div className={embedded ? "h-full flex flex-col pt-2 overflow-hidden" : "h-full flex flex-col px-4 sm:px-6 py-4 sm:py-8 overflow-hidden"}>
+      <div className={`flex items-center mb-3 gap-2 flex-wrap flex-shrink-0 ${embedded ? "justify-end px-1" : "justify-between"}`}>
+        {embedded ? <p className="mr-auto text-xs text-muted-foreground">Tap a column header to skip it</p> : <h1 className="text-2xl font-semibold">{title}</h1>}
         <div className="flex items-center gap-2">
           <Button
             variant="outline"
@@ -570,7 +374,7 @@ export default function HabitGridPage({ type, title }: HabitGridPageProps) {
           </Button>
         </div>
       </div>
-      <Card className="flex-1 min-h-0 overflow-hidden">
+      <Card className="flex-1 min-h-0 overflow-hidden rounded-2xl shadow-sm">
         <CardContent className="p-0 h-full min-h-0">
           {habitsLoading ? (
             <div className="p-6 space-y-4">

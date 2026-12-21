@@ -110,3 +110,15 @@ export function applyCurve(percentage: number, curveEnabled: boolean, curveValue
   const adjusted = Math.round(percentage * (1 + curveValue / 100));
   return Math.max(0, Math.min(100, adjusted));
 }
+
+/** Solid colour for a grade, used for rings, bars and dots. */
+export function gradeHex(percentage: number): string {
+  const g = calculateGrade(percentage)[0];
+  switch (g) {
+    case "A": return "#2E9D6B";
+    case "B": return "#3B82F6";
+    case "C": return "#D9A21B";
+    case "D": return "#EA7A2B";
+    default: return "#E0484B";
+  }
+}

@@ -9,12 +9,12 @@
   --opaque-button-border-intensity: -8;
   --elevate-1: rgba(0,0,0, .03);
   --elevate-2: rgba(0,0,0, .08);
-  --background: 75 15% 96%;
+  --background: 80 14% 96%;
   --foreground: 210 24% 16%;
   --border: 75 10% 88%;
-  --card: 75 12% 98%;
+  --card: 0 0% 100%;
   --card-foreground: 210 24% 16%;
-  --card-border: 75 10% 92%;
+  --card-border: 80 10% 91%;
   --sidebar: 75 12% 94%;
   --sidebar-foreground: 210 24% 16%;
   --sidebar-border: 75 10% 88%;
@@ -23,14 +23,14 @@
   --sidebar-accent: 75 10% 88%;
   --sidebar-accent-foreground: 210 24% 16%;
   --sidebar-ring: 152 23% 40%;
-  --popover: 75 12% 94%;
+  --popover: 0 0% 100%;
   --popover-foreground: 210 24% 16%;
   --popover-border: 75 10% 86%;
   --primary: 152 23% 40%;
   --primary-foreground: 0 0% 98%;
   --secondary: 75 10% 88%;
   --secondary-foreground: 210 24% 16%;
-  --muted: 75 10% 90%;
+  --muted: 80 10% 92%;
   --muted-foreground: 210 15% 45%;
   --accent: 152 15% 88%;
   --accent-foreground: 210 24% 16%;
@@ -46,15 +46,15 @@
   --font-sans: "Inter", sans-serif;
   --font-serif: "DM Serif Display", Georgia, serif;
   --font-mono: Menlo, monospace;
-  --radius: .5rem;
-  --shadow-2xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.00);
-  --shadow-xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.00);
-  --shadow-sm: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 1px 2px -1px hsl(0 0% 0% / 0.00);
-  --shadow: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 1px 2px -1px hsl(0 0% 0% / 0.00);
-  --shadow-md: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 2px 4px -1px hsl(0 0% 0% / 0.00);
-  --shadow-lg: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 4px 6px -1px hsl(0 0% 0% / 0.00);
-  --shadow-xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 8px 10px -1px hsl(0 0% 0% / 0.00);
-  --shadow-2xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.00);
+  --radius: .75rem;
+  --shadow-2xs: 0 1px 1px hsl(210 24% 16% / 0.03);
+  --shadow-xs: 0 1px 2px hsl(210 24% 16% / 0.04);
+  --shadow-sm: 0 1px 2px hsl(210 24% 16% / 0.04), 0 1px 3px hsl(210 24% 16% / 0.04);
+  --shadow: 0 1px 2px hsl(210 24% 16% / 0.04), 0 2px 6px hsl(210 24% 16% / 0.05);
+  --shadow-md: 0 2px 4px hsl(210 24% 16% / 0.05), 0 4px 12px hsl(210 24% 16% / 0.06);
+  --shadow-lg: 0 4px 8px hsl(210 24% 16% / 0.06), 0 10px 24px hsl(210 24% 16% / 0.08);
+  --shadow-xl: 0 8px 16px hsl(210 24% 16% / 0.08), 0 16px 40px hsl(210 24% 16% / 0.10);
+  --shadow-2xl: 0 24px 60px hsl(210 24% 16% / 0.16);
   --tracking-normal: 0em;
   --spacing: 0.25rem;
 
@@ -93,12 +93,12 @@
   --opaque-button-border-intensity: 9;
   --elevate-1: rgba(255,255,255, .04);
   --elevate-2: rgba(255,255,255, .09);
-  --background: 210 24% 10%;
+  --background: 210 24% 7%;
   --foreground: 75 15% 96%;
   --border: 210 15% 20%;
-  --card: 210 20% 12%;
+  --card: 210 20% 11%;
   --card-foreground: 75 15% 96%;
-  --card-border: 210 15% 16%;
+  --card-border: 210 15% 15%;
   --sidebar: 210 20% 13%;
   --sidebar-foreground: 75 15% 96%;
   --sidebar-border: 210 15% 18%;
@@ -114,7 +114,7 @@
   --primary-foreground: 0 0% 98%;
   --secondary: 210 15% 18%;
   --secondary-foreground: 75 15% 96%;
-  --muted: 210 15% 17%;
+  --muted: 210 15% 16%;
   --muted-foreground: 210 10% 60%;
   --accent: 152 15% 18%;
   --accent-foreground: 75 15% 96%;
@@ -127,14 +127,14 @@
   --chart-3: 197 71% 70%;
   --chart-4: 43 96% 72%;
   --chart-5: 27 87% 72%;
-  --shadow-2xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.00);
-  --shadow-xs: 0px 2px 0px 0px hsl(0 0% 0% / 0.00);
-  --shadow-sm: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 1px 2px -1px hsl(0 0% 0% / 0.00);
-  --shadow: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 1px 2px -1px hsl(0 0% 0% / 0.00);
-  --shadow-md: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 2px 4px -1px hsl(0 0% 0% / 0.00);
-  --shadow-lg: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 4px 6px -1px hsl(0 0% 0% / 0.00);
-  --shadow-xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.00), 0px 8px 10px -1px hsl(0 0% 0% / 0.00);
-  --shadow-2xl: 0px 2px 0px 0px hsl(0 0% 0% / 0.00);
+  --shadow-2xs: 0 1px 1px hsl(0 0% 0% / 0.03);
+  --shadow-xs: 0 1px 2px hsl(0 0% 0% / 0.04);
+  --shadow-sm: 0 1px 2px hsl(0 0% 0% / 0.04), 0 1px 3px hsl(0 0% 0% / 0.04);
+  --shadow: 0 1px 2px hsl(0 0% 0% / 0.04), 0 2px 6px hsl(0 0% 0% / 0.05);
+  --shadow-md: 0 2px 4px hsl(0 0% 0% / 0.05), 0 4px 12px hsl(0 0% 0% / 0.06);
+  --shadow-lg: 0 4px 8px hsl(0 0% 0% / 0.06), 0 10px 24px hsl(0 0% 0% / 0.08);
+  --shadow-xl: 0 8px 16px hsl(0 0% 0% / 0.08), 0 16px 40px hsl(0 0% 0% / 0.10);
+  --shadow-2xl: 0 24px 60px hsl(0 0% 0% / 0.16);
 
 /* Fallback for older browsers */
   --sidebar-primary-border: hsl(var(--sidebar-primary));
@@ -170,8 +170,14 @@
     @apply border-border;
   }
 
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
   body {
     @apply font-sans antialiased bg-background text-foreground;
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: none;
+    font-feature-settings: "cv11", "ss01";
   }
 }
 
@@ -285,4 +291,38 @@
   .border.hover-elevate:not(.no-hover-interaction-elevate)::after {
     inset: -1px;
   }
+}
+
+
+/* ---------- Phone app helpers ---------- */
+@layer utilities {
+  .no-scrollbar { scrollbar-width: none; }
+  .no-scrollbar::-webkit-scrollbar { display: none; }
+  .tabular { font-variant-numeric: tabular-nums; }
+  .pressable { transition: transform 120ms ease, background-color 150ms ease, opacity 150ms ease; user-select: none; -webkit-user-select: none; }
+  .pressable:active { transform: scale(0.97); }
+}
+
+@keyframes check-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.15); }
+  100% { transform: scale(1); }
+}
+.animate-check-pop { animation: check-pop 260ms cubic-bezier(.2,.9,.3,1.2); }
+
+@keyframes row-leave {
+  0% { opacity: 1; transform: translateX(0); max-height: 80px; }
+  60% { opacity: 0; transform: translateX(24px); max-height: 80px; }
+  100% { opacity: 0; transform: translateX(24px); max-height: 0; margin: 0; padding-top: 0; padding-bottom: 0; }
+}
+.animate-row-leave { animation: row-leave 420ms ease forwards; overflow: hidden; }
+
+@keyframes rise-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.animate-rise-in { animation: rise-in 320ms ease both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-check-pop, .animate-row-leave, .animate-rise-in { animation-duration: 1ms; }
 }

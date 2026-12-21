@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
   Dialog,
-  DialogContent,
+  DialogSheetContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
@@ -89,7 +89,7 @@ export function CategoryFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-md">
+      <DialogSheetContent className="max-w-md">
         <DialogHeader>
           <DialogTitle>{isEditing ? "Edit Category" : "Create New Category"}</DialogTitle>
           <DialogDescription>
@@ -161,7 +161,7 @@ export function CategoryFormDialog({
             </div>
           </form>
         </Form>
-      </DialogContent>
+      </DialogSheetContent>
     </Dialog>
   );
 }

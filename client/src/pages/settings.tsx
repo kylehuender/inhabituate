@@ -14,7 +14,10 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
-import { Plus, Edit2, Trash2, Loader2, Save, Download, Upload, RotateCcw, Sun, Moon } from "lucide-react";
+import { Plus, Pencil, Trash2, Download, Upload, RotateCcw, Sun, Moon, Smartphone, ChevronRight } from "lucide-react";
+import { PageBody, PageHeader } from "@/components/app-shell";
+import { cn } from "@/lib/utils";
+import { gradeHex } from "@/lib/gradeUtils";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -115,7 +118,7 @@ export default function SettingsPage() {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-      toast({ title: "Success", description: "Profile updated successfully" });
+      toast({ title: "Name saved" });
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to update profile", variant: "destructive" });
@@ -172,7 +175,7 @@ export default function SettingsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
       queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
-      toast({ title: "Success", description: "Curve settings updated" });
+      
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to update curve settings", variant: "destructive" });
@@ -214,254 +217,155 @@ export default function SettingsPage() {
     updateProfileMutation.mutate({ firstName, lastName });
   };
 
+  const profileDirty = !!user && (firstName !== (user.firstName || "") || lastName !== (user.lastName || ""));
+  const saveNameIfChanged = () => {
+    if (profileDirty) handleSaveProfile();
+  };
+
   return (
-    <div className="h-full overflow-auto">
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-[calc(2rem+env(safe-area-inset-bottom))]">
-        <h1 className="text-2xl font-semibold mb-8">Settings</h1>
-
-      <div className="space-y-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <CardTitle className="text-lg">Profile</CardTitle>
-                <CardDescription>Your name is used for the greeting on the Overview</CardDescription>
-              </div>
-              <Button
-                onClick={handleSaveProfile}
-                disabled={updateProfileMutation.isPending}
-                data-testid="button-save-profile"
-              >
-                {updateProfileMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                ) : (
-                  <Save className="h-4 w-4 mr-2" />
-                )}
-                Save Changes
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {user ? (
-              <>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="first-name">First Name</Label>
-                    <Input
-                      id="first-name"
-                      placeholder="First name"
-                      value={firstName}
-                      onChange={(e) => setFirstName(e.target.value)}
-                      data-testid="input-first-name"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="last-name">Last Name</Label>
-                    <Input
-                      id="last-name"
-                      placeholder="Last name"
-                      value={lastName}
-                      onChange={(e) => setLastName(e.target.value)}
-                      data-testid="input-last-name"
-                    />
-                  </div>
-                </div>
-
-              </>
-            ) : (
-              <Skeleton className="h-48 w-full" />
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Appearance</CardTitle>
-            <CardDescription>Customize how the app looks</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                {theme === "dark" ? (
-                  <Moon className="h-5 w-5 text-muted-foreground" />
-                ) : (
-                  <Sun className="h-5 w-5 text-muted-foreground" />
-                )}
-                <div>
-                  <p className="font-medium">Theme</p>
-                  <p className="text-sm text-muted-foreground">
-                    {theme === "dark" ? "Dark mode" : theme === "light" ? "Light mode" : "System default"}
-                  </p>
-                </div>
-              </div>
-              <Select value={theme} onValueChange={(value: "light" | "dark" | "system") => setTheme(value)}>
-                <SelectTrigger className="w-32" data-testid="select-theme">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="light">Light</SelectItem>
-                  <SelectItem value="dark">Dark</SelectItem>
-                  <SelectItem value="system">System</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Grade Curve</CardTitle>
-            <CardDescription>Adjust how strictly your grades are calculated</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="font-medium">Enable Grade Curve</p>
-                <p className="text-sm text-muted-foreground">
-                  Apply a multiplier to your grade percentages
-                </p>
-              </div>
-              <Switch
-                checked={curveEnabled}
-                onCheckedChange={handleCurveEnabledChange}
-                data-testid="switch-curve-enabled"
-              />
-            </div>
-
-            {curveEnabled && (
-              <div className="space-y-4 pt-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-sm font-medium">{getCurveLabel(curveValue)}</span>
-                  <span className="text-sm text-muted-foreground">
-                    {curveValue > 0 ? `+${curveValue}%` : curveValue === 0 ? "0%" : `${curveValue}%`}
-                  </span>
-                </div>
-                <Slider
-                  value={[curveValue]}
-                  onValueChange={handleCurveValueChange}
-                  onValueCommit={handleCurveValueCommit}
-                  min={-50}
-                  max={50}
-                  step={5}
-                  className="w-full"
-                  data-testid="slider-curve-value"
-                />
-                <div className="flex justify-between text-xs text-muted-foreground">
-                  <span>Strict (-50%)</span>
-                  <span>Normal</span>
-                  <span>Loose (+50%)</span>
-                </div>
-                <p className="text-xs text-muted-foreground bg-muted p-3 rounded-md">
-                  {curveValue < 0 
-                    ? `Your grades will be lowered by ${Math.abs(curveValue)}%. A habit with 80% completion will show as ${Math.round(80 * (1 + curveValue / 100))}%.`
-                    : curveValue > 0
-                    ? `Your grades will be boosted by ${curveValue}%. A habit with 80% completion will show as ${Math.min(100, Math.round(80 * (1 + curveValue / 100)))}%.`
-                    : "No curve applied. Grades are calculated as-is."}
-                </p>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <CardTitle className="text-lg">Categories</CardTitle>
-                <CardDescription>Organize your habits with custom categories</CardDescription>
-              </div>
-              <Button
-                onClick={() => setIsCategoryDialogOpen(true)}
-                data-testid="button-add-category"
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Add Category
-              </Button>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {categoriesLoading ? (
-              <div className="space-y-3">
-                {[1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-12 w-full" />
-                ))}
-              </div>
-            ) : categories.length === 0 ? (
-              <p className="text-center text-muted-foreground py-8">
-                No categories yet. Create one to organize your habits.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {categories.map((category) => (
-                  <div
-                    key={category.id}
-                    className="flex items-center gap-4 p-3 rounded-lg border group"
-                    data-testid={`category-item-${category.id}`}
-                  >
-                    <div
-                      className="w-4 h-4 rounded-full"
-                      style={{ backgroundColor: category.color }}
-                    />
-                    <span className="flex-1 font-medium">{category.name}</span>
-                    <div className="flex items-center gap-1 md:invisible md:group-hover:visible">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => setEditingCategory(category)}
-                        data-testid={`button-edit-category-${category.id}`}
-                      >
-                        <Edit2 className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="text-destructive"
-                        onClick={() => setDeletingCategory(category)}
-                        data-testid={`button-delete-category-${category.id}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Your Data</CardTitle>
-            <CardDescription>
-              Your habits are saved only on this phone. Download a backup now and then (for example to
-              iCloud Drive or Google Drive) so you don't lose your history if you change or reset your phone.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col sm:flex-row gap-3">
-            <Button onClick={handleDownloadBackup} data-testid="button-download-backup">
-              <Download className="h-4 w-4 mr-2" />
-              Download Backup
-            </Button>
+    <>
+      <PageHeader title="Settings" />
+      <PageBody>
+        <Group title="Profile" footer="Used to greet you on the Today screen.">
+          <Row label="First name">
             <input
-              ref={restoreInputRef}
-              type="file"
-              accept="application/json,.json"
-              className="hidden"
-              onChange={handleRestoreFile}
-              data-testid="input-restore-file"
+              className="w-full bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground/60"
+              placeholder="Add"
+              value={firstName}
+              onChange={(e) => setFirstName(e.target.value)}
+              onBlur={saveNameIfChanged}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              enterKeyHint="done"
+              data-testid="input-first-name"
             />
-            <Button variant="outline" onClick={() => restoreInputRef.current?.click()} data-testid="button-restore-backup">
-              <Upload className="h-4 w-4 mr-2" />
-              Restore From Backup
-            </Button>
-            <Button variant="ghost" className="text-destructive" onClick={() => setConfirmReset(true)} data-testid="button-reset-data">
-              <RotateCcw className="h-4 w-4 mr-2" />
-              Start Over
-            </Button>
-          </CardContent>
-        </Card>
+          </Row>
+          <Row label="Last name">
+            <input
+              className="w-full bg-transparent text-right text-[15px] outline-none placeholder:text-muted-foreground/60"
+              placeholder="Add"
+              value={lastName}
+              onChange={(e) => setLastName(e.target.value)}
+              onBlur={saveNameIfChanged}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              enterKeyHint="done"
+              data-testid="input-last-name"
+            />
+          </Row>
+        </Group>
 
-      </div>
+        <Group title="Appearance">
+          <div className="p-1.5">
+            <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1" role="radiogroup" data-testid="select-theme">
+              {([
+                { v: "light", label: "Light", icon: Sun },
+                { v: "dark", label: "Dark", icon: Moon },
+                { v: "system", label: "Auto", icon: Smartphone },
+              ] as const).map(({ v, label, icon: Icon }) => (
+                <button
+                  key={v}
+                  type="button"
+                  role="radio"
+                  aria-checked={theme === v}
+                  onClick={() => setTheme(v)}
+                  className={cn(
+                    "pressable flex h-10 items-center justify-center gap-1.5 rounded-lg text-sm font-medium",
+                    theme === v ? "bg-card text-foreground shadow-sm" : "text-muted-foreground",
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        </Group>
+
+        <Group
+          title="Grading"
+          footer={
+            curveEnabled
+              ? curveValue < 0
+                ? `Grades are lowered by ${Math.abs(curveValue)}%. 80% completion shows as ${Math.round(80 * (1 + curveValue / 100))}%.`
+                : curveValue > 0
+                  ? `Grades are boosted by ${curveValue}%. 80% completion shows as ${Math.min(100, Math.round(80 * (1 + curveValue / 100)))}%.`
+                  : "No curve applied."
+              : "A curve raises or lowers every grade by a set amount."
+          }
+        >
+          <Row label="Grade curve">
+            <Switch checked={curveEnabled} onCheckedChange={handleCurveEnabledChange} data-testid="switch-curve-enabled" />
+          </Row>
+          {curveEnabled && (
+            <div className="space-y-3 px-4 py-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-medium">{getCurveLabel(curveValue)}</span>
+                <span className="tabular text-muted-foreground">{curveValue > 0 ? `+${curveValue}%` : `${curveValue}%`}</span>
+              </div>
+              <Slider
+                value={[curveValue]}
+                onValueChange={handleCurveValueChange}
+                onValueCommit={handleCurveValueCommit}
+                min={-50}
+                max={50}
+                step={5}
+                data-testid="slider-curve-value"
+              />
+              <div className="flex justify-between text-[11px] text-muted-foreground">
+                <span>Stricter</span>
+                <span>Looser</span>
+              </div>
+            </div>
+          )}
+          <details className="group">
+            <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-4 text-[15px]">
+              Grade scale
+              <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="grid grid-cols-4 gap-2 px-4 pb-4">
+              {SCALE.map(([g, rule]) => (
+                <div key={g} className="rounded-xl bg-muted px-2 py-1.5 text-center">
+                  <p className="font-bold" style={{ color: gradeHex(SCALE_PCT[g]) }}>{g}</p>
+                  <p className="tabular text-[11px] text-muted-foreground">{rule}</p>
+                </div>
+              ))}
+            </div>
+          </details>
+        </Group>
+
+        <Group title="Categories">
+          {categoriesLoading ? (
+            <div className="p-4"><Skeleton className="h-10 w-full" /></div>
+          ) : (
+            categories.map((category) => (
+              <div key={category.id} className="flex min-h-[52px] items-center gap-3 pl-4 pr-1.5" data-testid={`category-item-${category.id}`}>
+                <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: category.color }} />
+                <span className="flex-1 truncate text-[15px]">{category.name}</span>
+                <button type="button" className="pressable rounded-full p-2.5 text-muted-foreground" onClick={() => setEditingCategory(category)} aria-label={`Edit ${category.name}`} data-testid={`button-edit-category-${category.id}`}>
+                  <Pencil className="h-4 w-4" />
+                </button>
+                <button type="button" className="pressable rounded-full p-2.5 text-destructive/80" onClick={() => setDeletingCategory(category)} aria-label={`Delete ${category.name}`} data-testid={`button-delete-category-${category.id}`}>
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
+            ))
+          )}
+          <button type="button" onClick={() => setIsCategoryDialogOpen(true)} className="pressable flex min-h-[52px] w-full items-center gap-3 px-4 text-[15px] font-medium text-primary" data-testid="button-add-category">
+            <Plus className="h-4 w-4" />
+            Add category
+          </button>
+        </Group>
+
+        <Group
+          title="Your data"
+          footer="Your habits are saved only on this phone. Download a backup now and then (to iCloud Drive, Google Drive or Files) so you can restore it on a new phone."
+        >
+          <ActionRow icon={Download} label="Download backup" onClick={handleDownloadBackup} testId="button-download-backup" />
+          <ActionRow icon={Upload} label="Restore from backup" onClick={() => restoreInputRef.current?.click()} testId="button-restore-backup" />
+          <ActionRow icon={RotateCcw} label="Start over" onClick={() => setConfirmReset(true)} testId="button-reset-data" destructive />
+          <input ref={restoreInputRef} type="file" accept="application/json,.json" className="hidden" onChange={handleRestoreFile} data-testid="input-restore-file" />
+        </Group>
+
+        <p className="mt-8 text-center text-xs text-muted-foreground">InHabituate · Saved on this device</p>
 
       <CategoryFormDialog
         open={isCategoryDialogOpen || !!editingCategory}
@@ -533,7 +437,43 @@ export default function SettingsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      </div>
-    </div>
+      </PageBody>
+    </>
+  );
+}
+
+const SCALE: [string, string][] = [
+  ["A+", "≥97%"], ["A", ">93%"], ["A-", ">90%"], ["B+", ">87%"],
+  ["B", ">83%"], ["B-", ">80%"], ["C+", ">77%"], ["C", ">73%"],
+  ["C-", ">70%"], ["D+", ">67%"], ["D", ">63%"], ["D-", ">60%"], ["F", "<60%"],
+];
+const SCALE_PCT: Record<string, number> = { "A+": 97, A: 95, "A-": 92, "B+": 88, B: 85, "B-": 82, "C+": 78, C: 75, "C-": 72, "D+": 68, D: 65, "D-": 62, F: 0 };
+
+function Group({ title, footer, children }: { title: string; footer?: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-6 first:mt-2">
+      <h2 className="mb-1.5 px-4 text-[13px] font-semibold uppercase tracking-wide text-muted-foreground">{title}</h2>
+      <div className="divide-y divide-border/60 overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/50">{children}</div>
+      {footer && <p className="mt-1.5 px-4 text-xs leading-relaxed text-muted-foreground">{footer}</p>}
+    </section>
+  );
+}
+
+function Row({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <label className="flex min-h-[52px] items-center justify-between gap-4 px-4">
+      <span className="shrink-0 text-[15px]">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function ActionRow({ icon: Icon, label, onClick, testId, destructive = false }: { icon: React.ElementType; label: string; onClick: () => void; testId: string; destructive?: boolean }) {
+  return (
+    <button type="button" onClick={onClick} data-testid={testId} className={cn("pressable flex min-h-[52px] w-full items-center gap-3 px-4 text-left text-[15px]", destructive && "text-destructive")}>
+      <Icon className={cn("h-[18px] w-[18px]", !destructive && "text-primary")} />
+      <span className="flex-1">{label}</span>
+      {!destructive && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
+    </button>
   );
 }

@@ -4,9 +4,11 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
+import { SmilePlus } from "lucide-react";
+import { cn } from "@/lib/utils";
 import {
   Dialog,
-  DialogContent,
+  DialogSheetContent,
   DialogHeader,
   DialogTitle,
   DialogDescription,
@@ -110,41 +112,43 @@ export function HabitFormDialog({
     }
   };
 
+  const SUGGESTED = ["💪", "🏃", "🧘", "📚", "💧", "🥗", "😴", "✍️", "🙏", "💰", "🎨", "📵"];
+  const FREQUENCIES = [
+    { value: "daily", label: "Daily", hint: "Every day" },
+    { value: "weekly", label: "Weekly", hint: "Once a week" },
+    { value: "monthly", label: "Monthly", hint: "Once a month" },
+  ] as const;
+
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Habit" : "Create New Habit"}</DialogTitle>
-          <DialogDescription>
-            {isEditing ? "Update your habit details below." : "Add a new habit to track. Choose an emoji, give it a name, and select how often you want to track it."}
+      <DialogSheetContent>
+        <DialogHeader className="text-left">
+          <DialogTitle className="text-xl">{isEditing ? "Edit habit" : "New habit"}</DialogTitle>
+          <DialogDescription className="sr-only">
+            Choose an emoji, give it a name, and pick how often you'll do it.
           </DialogDescription>
         </DialogHeader>
-        
+
         <Form {...form}>
-          <form onSubmit={form.handleSubmit(handleSubmit)} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="emoji"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Emoji</FormLabel>
-                  <FormControl>
+          <form onSubmit={form.handleSubmit(handleSubmit)} className="mt-4 space-y-5">
+            <div className="flex items-start gap-3">
+              <FormField
+                control={form.control}
+                name="emoji"
+                render={({ field }) => (
+                  <FormItem className="space-y-0">
                     <Popover open={emojiPickerOpen} onOpenChange={setEmojiPickerOpen}>
                       <PopoverTrigger asChild>
-                        <Button
-                          variant="outline"
+                        <button
                           type="button"
-                          className="w-full justify-start text-left font-normal"
+                          className="pressable flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-3xl ring-1 ring-border"
+                          aria-label="Choose emoji"
                           data-testid="button-emoji-picker"
                         >
-                          {field.value ? (
-                            <span className="text-2xl mr-2">{field.value}</span>
-                          ) : (
-                            <span className="text-muted-foreground">Select an emoji</span>
-                          )}
-                        </Button>
+                          {field.value || <SmilePlus className="h-6 w-6 text-muted-foreground" />}
+                        </button>
                       </PopoverTrigger>
-                      <PopoverContent className="w-auto p-0" align="start">
+                      <PopoverContent className="w-auto border-0 p-0 shadow-xl" align="start" collisionPadding={8}>
                         <Picker
                           data={data}
                           onEmojiSelect={(emoji: { native: string }) => {
@@ -154,30 +158,55 @@ export function HabitFormDialog({
                           theme="auto"
                           previewPosition="none"
                           skinTonePosition="none"
+                          perLine={8}
                         />
                       </PopoverContent>
                     </Popover>
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="title"
+                render={({ field }) => (
+                  <FormItem className="flex-1 space-y-1">
+                    <FormControl>
+                      <Input
+                        placeholder="e.g. Read 20 pages"
+                        className="h-14 rounded-2xl text-base"
+                        autoComplete="off"
+                        {...field}
+                        data-testid="input-habit-title"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            </div>
 
             <FormField
               control={form.control}
-              name="title"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Title</FormLabel>
-                  <FormControl>
-                    <Input 
-                      placeholder="e.g., Exercise for 30 minutes" 
-                      {...field} 
-                      data-testid="input-habit-title"
-                    />
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
+              name="emoji"
+              render={({ field, fieldState }) => (
+                <div>
+                  <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5">
+                    {SUGGESTED.map((e) => (
+                      <button
+                        key={e}
+                        type="button"
+                        onClick={() => field.onChange(e)}
+                        className={cn(
+                          "pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl",
+                          field.value === e ? "bg-primary/15 ring-2 ring-primary" : "bg-muted",
+                        )}
+                      >
+                        {e}
+                      </button>
+                    ))}
+                  </div>
+                  {fieldState.error && <p className="mt-1 text-sm font-medium text-destructive">{fieldState.error.message}</p>}
+                </div>
               )}
             />
 
@@ -186,20 +215,26 @@ export function HabitFormDialog({
               name="type"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Frequency</FormLabel>
-                  <Select onValueChange={field.onChange} value={field.value}>
-                    <FormControl>
-                      <SelectTrigger data-testid="select-habit-type">
-                        <SelectValue placeholder="Select frequency" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="daily" data-testid="option-daily">Daily</SelectItem>
-                      <SelectItem value="weekly" data-testid="option-weekly">Weekly</SelectItem>
-                      <SelectItem value="monthly" data-testid="option-monthly">Monthly</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
+                  <FormLabel className="text-[13px] text-muted-foreground">How often</FormLabel>
+                  <div className="grid grid-cols-3 gap-2" role="radiogroup" data-testid="select-habit-type">
+                    {FREQUENCIES.map((f) => (
+                      <button
+                        key={f.value}
+                        type="button"
+                        role="radio"
+                        aria-checked={field.value === f.value}
+                        onClick={() => field.onChange(f.value)}
+                        data-testid={`option-${f.value}`}
+                        className={cn(
+                          "pressable rounded-2xl px-2 py-2.5 text-center ring-1",
+                          field.value === f.value ? "bg-primary text-primary-foreground ring-primary" : "bg-card ring-border",
+                        )}
+                      >
+                        <span className="block text-sm font-semibold">{f.label}</span>
+                        <span className={cn("block text-[11px]", field.value === f.value ? "text-primary-foreground/80" : "text-muted-foreground")}>{f.hint}</span>
+                      </button>
+                    ))}
+                  </div>
                 </FormItem>
               )}
             />
@@ -209,68 +244,39 @@ export function HabitFormDialog({
               name="categoryId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Category (Optional)</FormLabel>
-                  <Select 
-                    onValueChange={(value) => field.onChange(value === "none" ? null : value)} 
-                    value={field.value ?? "none"}
-                  >
-                    <FormControl>
-                      <SelectTrigger data-testid="select-habit-category">
-                        <SelectValue placeholder="Select a category" />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="none" data-testid="option-no-category">No category</SelectItem>
-                      {categories.map((category) => (
-                        <SelectItem 
-                          key={category.id} 
-                          value={category.id}
-                          data-testid={`option-category-${category.id}`}
-                        >
-                          <div className="flex items-center gap-2">
-                            <div 
-                              className="w-3 h-3 rounded-full" 
-                              style={{ backgroundColor: category.color }}
-                            />
-                            {category.name}
-                          </div>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <FormDescription>
-                    Categories are configured in{" "}
-                    <Link 
-                      href="/settings" 
-                      className="text-primary underline underline-offset-2 hover:text-primary/80"
-                      onClick={() => onOpenChange(false)}
-                      data-testid="link-settings-categories"
-                    >
-                      application settings
+                  <div className="flex items-center justify-between">
+                    <FormLabel className="text-[13px] text-muted-foreground">Category</FormLabel>
+                    <Link href="/settings" className="text-[13px] font-medium text-primary" onClick={() => onOpenChange(false)} data-testid="link-settings-categories">
+                      Manage
                     </Link>
-                    .
-                  </FormDescription>
-                  <FormMessage />
+                  </div>
+                  <div className="flex flex-wrap gap-2" data-testid="select-habit-category">
+                    {[{ id: null as string | null, name: "None", color: "" }, ...categories].map((c) => {
+                      const selected = field.value === c.id;
+                      return (
+                        <button
+                          key={c.id ?? "none"}
+                          type="button"
+                          onClick={() => field.onChange(c.id)}
+                          className={cn("pressable inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium ring-1", selected ? "ring-2" : "ring-border")}
+                          style={selected ? { backgroundColor: c.color ? `${c.color}22` : "hsl(var(--muted))", boxShadow: `0 0 0 2px ${c.color || "hsl(var(--foreground) / .5)"}` } : undefined}
+                        >
+                          {c.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />}
+                          {c.name}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </FormItem>
               )}
             />
 
-            <div className="flex justify-end gap-2 pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => handleOpenChange(false)}
-                data-testid="button-cancel-habit"
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={isLoading} data-testid="button-save-habit">
-                {isLoading ? "Saving..." : isEditing ? "Update Habit" : "Create Habit"}
-              </Button>
-            </div>
+            <Button type="submit" disabled={isLoading} className="h-12 w-full rounded-2xl text-base font-semibold" data-testid="button-save-habit">
+              {isLoading ? "Saving…" : isEditing ? "Save changes" : "Add habit"}
+            </Button>
           </form>
         </Form>
-      </DialogContent>
+      </DialogSheetContent>
     </Dialog>
   );
 }

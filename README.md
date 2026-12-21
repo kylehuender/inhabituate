@@ -6,10 +6,18 @@ works offline, and keeps all of your data **on your phone** (no account, no serv
 
 ## What's in it
 
-- **Overview**: today's daily habits; tap one to check it off and it disappears. Shows your overall grade.
-- **Daily / Weekly / Monthly**: grids of check boxes with a grade per day/week/month and per habit.
-- **Habit detail**: tap a habit's name for its calendar and history.
-- **Settings**: your name, theme, grade curve, categories, and **Backup / Restore / Start Over**.
+Five tabs along the bottom:
+
+- **Today**: today's grade so far, your 2027 grade, the last 7 days at a glance, and checklists
+  for today, this week and this month. Checked habits slide away; "Done" lists let you undo.
+- **Daily / Weekly / Monthly**: pick any day, week or month from the strip, see its grade and check
+  habits off. Each habit shows its grade for the year; tap that for the habit's page. The grid
+  button switches to the spreadsheet-style view.
+- **Habit page**: grade, current and best streak, a tappable calendar to fix past days, and a by-month chart.
+- **Settings**: name, light/dark theme, grade curve and scale, categories, and **Backup / Restore / Start Over**.
+
+Weeks run Monday to Sunday and are numbered like the international (ISO) calendar, so a week that
+spans New Year belongs to one year (for example, Jan 1–3, 2027 are in week 53 of 2026).
 
 Grades use the spreadsheet's scale (≥97% A+, >93% A, … <60% F). A habit's grade counts
 only the days (weeks, months) since the habit was added, and the year picker keeps each year separate.
