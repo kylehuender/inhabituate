@@ -125,7 +125,7 @@ function normalize(input: any): LocalData {
     profile,
     categories: arr(input.categories),
     habits,
-    completions: arr(input.completions).filter((c: HabitCompletion) => c.completed),
+    completions: arr(input.completions).filter((c: HabitCompletion) => c.completed || (c.value ?? 0) > 0),
     skipped: arr(input.skipped),
     notes,
   };
@@ -213,6 +213,13 @@ function pickHabitFields(body: any): Partial<Habit> {
     out.timesPerWeek = n >= 2 && n <= 7 ? n : null;
   }
   if (body && "why" in body) out.why = typeof body.why === "string" && body.why.trim() ? body.why.trim().slice(0, 200) : null;
+  if (body && "timeOfDay" in body) out.timeOfDay = ["morning", "afternoon", "evening"].includes(body.timeOfDay) ? body.timeOfDay : null;
+  if (body && "amount" in body) {
+    const t = Math.round(Number(body.amount?.target));
+    const unit = typeof body.amount?.unit === "string" ? body.amount.unit.trim().slice(0, 20) : "";
+    out.amount = t >= 2 && t <= 10000 && unit ? { target: t, unit } : null;
+  }
+  if (body && "after" in body) out.after = typeof body.after === "string" && body.after ? body.after : null;
   if (body && Array.isArray(body.pauses)) {
     out.pauses = body.pauses
       .filter((x: any) => typeof x?.from === "string" && (x.to === null || typeof x.to === "string"))
@@ -257,6 +264,9 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
       "backupSnoozeUntil",
       "badgeEnabled",
       "coach",
+      "accent",
+      "appIcon",
+      "ai",
     ] as const;
     const profile = { ...data.profile };
     for (const k of allowed) if (body && k in body) (profile as any)[k] = body[k];
@@ -302,6 +312,9 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
         ...(fields.days !== undefined ? { days: fields.days } : {}),
         ...(fields.timesPerWeek !== undefined ? { timesPerWeek: fields.timesPerWeek } : {}),
         ...(fields.why ? { why: fields.why } : {}),
+        ...(fields.timeOfDay ? { timeOfDay: fields.timeOfDay } : {}),
+        ...(fields.amount ? { amount: fields.amount } : {}),
+        ...(fields.after && data.habits.some((h) => h.id === fields.after) ? { after: fields.after } : {}),
       };
       saveData({ ...data, habits: [...data.habits, habit] });
       return { status: 201, json: habit };
@@ -310,7 +323,20 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     if (!existing) throw new HttpError(404, "Habit not found");
     if (method === "PATCH") {
       const updated = { ...existing, ...pickHabitFields(body) };
-      saveData({ ...data, habits: data.habits.map((h) => (h.id === id ? updated : h)) });
+      if (updated.after === id) updated.after = null;
+      // Amount changed: re-check which days reached the new target.
+      const target = updated.amount?.target;
+      const completions =
+        "amount" in (body ?? {})
+          ? data.completions
+              .map((c) => {
+                if (c.habitId !== id || c.value === undefined) return c;
+                if (!target) return { ...c, completed: true, value: undefined };
+                return { ...c, completed: c.value >= target };
+              })
+              .filter((c) => c.completed || (c.value ?? 0) > 0)
+          : data.completions;
+      saveData({ ...data, completions, habits: data.habits.map((h) => (h.id === id ? updated : h)) });
       return { status: 200, json: updated };
     }
     if (method === "DELETE") {
@@ -375,6 +401,19 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     const rest = data.completions.filter((c) => !(c.habitId === habitId && drop.has(c.date)));
     saveData({ ...data, completions: [...rest, ...add.map((date) => ({ id: uid(), habitId, date, completed: true }))] });
     return { status: 200, json: { ok: true } };
+  }
+
+  if (path === "/api/completions/value" && method === "POST") {
+    const { habitId, date } = body ?? {};
+    const habit = data.habits.find((h) => h.id === habitId);
+    if (!habit) throw new HttpError(404, "Habit not found");
+    if (typeof date !== "string") throw new HttpError(400, "date is required");
+    const value = Math.max(0, Math.min(100000, Math.round(Number(body?.value) * 10) / 10 || 0));
+    const target = habit.amount?.target ?? 1;
+    const rest = data.completions.filter((c) => !(c.habitId === habitId && c.date === date));
+    const completion: HabitCompletion = { id: uid(), habitId, date, completed: value >= target, value };
+    saveData({ ...data, completions: value > 0 ? [...rest, completion] : rest });
+    return { status: 200, json: completion };
   }
 
   // --- notes ---

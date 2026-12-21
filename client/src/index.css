@@ -326,3 +326,19 @@
 @media (prefers-reduced-motion: reduce) {
   .animate-check-pop, .animate-row-leave, .animate-rise-in { animation-duration: 1ms; }
 }
+/* Accent colours (lib/themes.ts). Green is the default in :root. */
+[data-accent="blue"] { --accent-h: 215; --primary: 215 51% 47%; --ring: 215 51% 47%; --chart-1: 215 51% 47%; --sidebar-primary: 215 51% 47%; --accent: 215 15% 88%; --hero-s: 45%; }
+.dark[data-accent="blue"] { --primary: 215 51% 57%; --ring: 215 51% 57%; --chart-1: 215 51% 62%; --sidebar-primary: 215 51% 57%; --accent: 215 12% 22%; }
+[data-accent="violet"] { --accent-h: 258; --primary: 258 39% 53%; --ring: 258 39% 53%; --chart-1: 258 39% 53%; --sidebar-primary: 258 39% 53%; --accent: 258 15% 88%; --hero-s: 39%; }
+.dark[data-accent="violet"] { --primary: 258 39% 63%; --ring: 258 39% 63%; --chart-1: 258 39% 68%; --sidebar-primary: 258 39% 63%; --accent: 258 12% 22%; }
+[data-accent="rose"] { --accent-h: 340; --primary: 340 51% 51%; --ring: 340 51% 51%; --chart-1: 340 51% 51%; --sidebar-primary: 340 51% 51%; --accent: 340 15% 88%; --hero-s: 45%; }
+.dark[data-accent="rose"] { --primary: 340 51% 61%; --ring: 340 51% 61%; --chart-1: 340 51% 66%; --sidebar-primary: 340 51% 61%; --accent: 340 12% 22%; }
+[data-accent="orange"] { --accent-h: 22; --primary: 22 65% 48%; --ring: 22 65% 48%; --chart-1: 22 65% 48%; --sidebar-primary: 22 65% 48%; --accent: 22 15% 88%; --hero-s: 45%; }
+.dark[data-accent="orange"] { --primary: 22 65% 58%; --ring: 22 65% 58%; --chart-1: 22 65% 63%; --sidebar-primary: 22 65% 58%; --accent: 22 12% 22%; }
+[data-accent="teal"] { --accent-h: 180; --primary: 180 53% 36%; --ring: 180 53% 36%; --chart-1: 180 53% 36%; --sidebar-primary: 180 53% 36%; --accent: 180 15% 88%; --hero-s: 45%; }
+.dark[data-accent="teal"] { --primary: 180 53% 46%; --ring: 180 53% 46%; --chart-1: 180 53% 51%; --sidebar-primary: 180 53% 46%; --accent: 180 12% 22%; }
+[data-accent="slate"] { --accent-h: 211; --primary: 211 15% 35%; --ring: 211 15% 35%; --chart-1: 211 15% 35%; --sidebar-primary: 211 15% 35%; --accent: 211 15% 88%; --hero-s: 15%; }
+.dark[data-accent="slate"] { --primary: 211 15% 45%; --ring: 211 15% 45%; --chart-1: 211 15% 50%; --sidebar-primary: 211 15% 45%; --accent: 211 12% 22%; }
+:root {
+  --hero-bg: linear-gradient(135deg, hsl(var(--accent-h, 152) var(--hero-s, 30%) 38%) 0%, hsl(calc(var(--accent-h, 152) + 8) calc(var(--hero-s, 30%) + 5%) 28%) 100%);
+}

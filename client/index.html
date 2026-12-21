@@ -10,6 +10,18 @@
     <link rel="manifest" href="./manifest.webmanifest" />
     <link rel="icon" type="image/png" href="./favicon.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
+    <script>
+      // Apply the chosen accent colour and Home Screen icon before the app draws.
+      try {
+        var a = localStorage.getItem("inhabituate-accent");
+        if (a && a !== "green") document.documentElement.setAttribute("data-accent", a);
+        var i = localStorage.getItem("inhabituate-icon");
+        if (i) {
+          document.querySelector('link[rel="apple-touch-icon"]').href = "./icons/" + i + "-180.png";
+          document.querySelector('link[rel="manifest"]').href = "./icons/" + i + ".webmanifest";
+        }
+      } catch (e) {}
+    </script>
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />

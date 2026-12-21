@@ -7,8 +7,9 @@ import { HabitIcon } from "@/components/habit-row";
 import { useYear } from "@/components/year-provider";
 import { useHabits } from "@/lib/useHabits";
 import { useCoach } from "@/lib/useCoach";
+import { YearHeatmap } from "@/components/heatmap";
 import { applyCurve, calculateGrade, gradeHex } from "@/lib/gradeUtils";
-import { dailyAverage, habitStreaks, habitYearStat, unitName, type Stat } from "@/lib/periods";
+import { dateKey, dailyAverage, habitStreaks, habitYearStat, unitName, type Stat } from "@/lib/periods";
 import type { HabitType, HabitWithCompletions } from "@shared/schema";
 
 const TYPE_LABEL: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
@@ -20,7 +21,9 @@ export default function ReviewPage() {
   const now = new Date();
   const { selectedYear: year } = useYear();
   const { habits, curve, skippedByType } = useHabits();
-  const { achievements } = useCoach();
+  const { achievements, days } = useCoach();
+  const dayMap = useMemo(() => new Map(days.map((d) => [d.key, d])), [days]);
+  const todayKey = dateKey(now);
 
   const data = useMemo(() => {
     const daily = habits.filter((h) => h.type === "daily");
@@ -84,7 +87,7 @@ export default function ReviewPage() {
           <>
             <section
               className="animate-rise-in relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-primary/20"
-              style={{ background: "linear-gradient(135deg, hsl(152 30% 38%) 0%, hsl(160 35% 28%) 100%)" }}
+              style={{ background: "var(--hero-bg)" }}
               data-testid="card-review-overall"
             >
               <div className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
@@ -114,6 +117,19 @@ export default function ReviewPage() {
                 Best streak: {data.longest.habit.emoji} {data.longest.habit.title}
               </p>
             )}
+
+            <SectionTitle>Every day</SectionTitle>
+            <YearHeatmap
+              year={year}
+              testId="heatmap-year"
+              valueFor={(k) => {
+                if (k > todayKey) return "future";
+                const d = dayMap.get(k);
+                if (!d || d.due === 0) return "off";
+                if (d.skipped) return "skipped";
+                return d.done / d.due;
+              }}
+            />
 
             <SectionTitle>Month by month</SectionTitle>
             <section className="rounded-2xl bg-card p-4 shadow-sm ring-1 ring-border/50" data-testid="review-months">

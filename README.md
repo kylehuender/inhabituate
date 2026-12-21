@@ -20,6 +20,12 @@ Five tabs along the bottom:
 - **Swipe** a habit left to edit or delete, right for stats; **drag to reorder** (Settings → Reorder habits).
 - **Notes** on any day, a **Year in review** page, an optional **app-icon badge** with habits left today,
   **backup reminders**, and **Export to spreadsheet** (an .xlsx with Daily/Weekly/Monthly tabs like the original sheet).
+- **Coach**: daily tips, "don't miss twice", a Monday recap with a weekly focus habit, easier-schedule
+  suggestions for habits that keep slipping, a "why it matters" note per habit, confetti and achievements.
+- **Routines** (Morning / Afternoon / Evening), **amounts** ("8 glasses", "20 min" with a timer) and
+  **habit stacking** ("after coffee, journal" — finishing one offers the next).
+- A GitHub-style **year heatmap**, a **Share my week** picture, **accent colours** and alternate **Home Screen icons**.
+- Optional **AI coach**: a weekly letter written by Claude, using your own Anthropic API key (off by default).
 - Grades skip the day/week/month still in progress until you finish it, so they don't drop early.
 
 Weeks run Monday to Sunday and are numbered like the international (ISO) calendar, so a week that
@@ -36,6 +42,10 @@ time the app opens. They're grouped into 5 starter categories you can rename or 
 Everything is stored in the browser storage of the installed app on your phone.
 Use **Settings → Download Backup** every so often and save the file to iCloud Drive / Google Drive / Files.
 **Restore From Backup** loads it back (for example on a new phone).
+
+The only time anything leaves the phone is if you turn on the AI coach and tap "Write this week's
+letter": a summary of your stats (Settings shows exactly what) goes to Anthropic's API with your key.
+The key is stored on the phone only and is never included in backups.
 
 ## Put it on your phone
 

@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { openHabitEditor, requestDeleteHabit, setOpenRow, useOpenRow } from "@/lib/habitEditor";
 import { haptic } from "@/lib/useHabits";
 import type { HabitWithCompletions } from "@shared/schema";
-import type { Progress } from "@/lib/periods";
+import { compactAmount, type Progress } from "@/lib/periods";
 
 /** Emoji on a tile tinted with the habit's category colour. */
 export function HabitIcon({ habit, size = 44 }: { habit: HabitWithCompletions; size?: number }) {
@@ -43,7 +43,7 @@ export function CheckCircle({ checked, disabled, progress }: { checked: boolean;
           />
         </svg>
         <span className="tabular text-[11px] font-bold">
-          {progress.count}/{progress.target}
+          {progress.target > 9 ? compactAmount(progress.count) : `${progress.count}/${progress.target}`}
         </span>
       </span>
     );
@@ -249,6 +249,10 @@ export function HabitRow({
   const handle = () => {
     if (disabled || leaving) return;
     const next = !checked;
+    if (habit.amount && habit.type === "daily") {
+      onToggle(next); // opens the amount sheet
+      return;
+    }
     if (leaveOnCheck && next) {
       setOptimistic(true);
       setLeaving(true);
@@ -325,7 +329,9 @@ export function HabitRow({
                 {habit.category && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: habit.category.color }} />}
                 {meta ??
                 (progress && progress.target > 1
-                  ? `${progress.count} of ${progress.target} days this week${habit.category ? ` · ${habit.category.name}` : ""}`
+                  ? habit.amount && habit.type === "daily"
+                    ? `${compactAmount(progress.count)} of ${compactAmount(progress.target)} ${habit.amount.unit}${habit.category ? ` · ${habit.category.name}` : ""}`
+                    : `${progress.count} of ${progress.target} days this week${habit.category ? ` · ${habit.category.name}` : ""}`
                   : habit.category?.name)}
               </span>
             )}

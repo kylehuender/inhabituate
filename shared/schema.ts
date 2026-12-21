@@ -29,7 +29,18 @@ export type Habit = {
   pauses?: HabitPause[];
   /** Why this habit matters to you (shown when it's slipping). */
   why?: string | null;
+  /** Daily habits: when in the day it usually happens (groups Today into routines). */
+  timeOfDay?: TimeOfDay | null;
+  /** Daily habits: an amount to reach each day, e.g. 8 glasses or 20 minutes. */
+  amount?: HabitAmount | null;
+  /** Habit stacking: the habit this one follows ("after coffee, journal"). */
+  after?: string | null;
 };
+
+export type TimeOfDay = "morning" | "afternoon" | "evening";
+
+/** `unit: "min"` habits get a timer. */
+export type HabitAmount = { target: number; unit: string };
 
 export type HabitPause = { from: string; to: string | null };
 
@@ -41,6 +52,8 @@ export type HabitCompletion = {
   /** Day key (YYYY-MM-DD), week key or month key depending on habit type */
   date: string;
   completed: boolean;
+  /** Amount habits: how much was done that day (completed once it reaches the target). */
+  value?: number;
 };
 
 export type SkippedPeriod = {
@@ -83,4 +96,10 @@ export type User = {
     dismissed?: Record<string, string>;
     seen?: string[];
   };
+  /** Accent colour name (see lib/themes.ts). */
+  accent?: string | null;
+  /** Home Screen icon name (see lib/themes.ts). */
+  appIcon?: string | null;
+  /** AI coach letters (the API key is kept separately and never backed up). */
+  ai?: { enabled?: boolean; letters?: { week: string; text: string; at: string }[] } | null;
 };

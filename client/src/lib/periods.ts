@@ -240,8 +240,27 @@ export function marks(habit: HabitLike): Set<string> {
 export type Progress = { count: number; target: number; done: boolean };
 
 /** How far along a habit is in one period. Weekly "N times" habits count checked days. */
+/** How much of an amount habit was done on a day (e.g. 5 of 8 glasses). */
+export function amountOn(habit: HabitLike, key: string): number {
+  const c = habit.completions.find((x) => x.date === key);
+  if (!c) return 0;
+  return c.value ?? (c.completed ? habit.amount?.target ?? 1 : 0);
+}
+
+/** "5/8", "12/20 min" style label for small spaces. */
+export function compactAmount(n: number): string {
+  if (n >= 10000) return `${Math.round(n / 1000)}k`;
+  if (n >= 1000) return `${(n / 1000).toFixed(1).replace(/\.0$/, "")}k`;
+  return String(Math.round(n * 10) / 10);
+}
+
 export function progressIn(habit: HabitLike, key: string): Progress {
   const set = marks(habit);
+  if (habit.amount && habit.type === "daily") {
+    const done = set.has(key);
+    const target = habit.amount.target;
+    return { count: Math.min(amountOn(habit, key), target), target, done };
+  }
   const target = weeklyTarget(habit);
   if (target <= 1) {
     const done = set.has(key);

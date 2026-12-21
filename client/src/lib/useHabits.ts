@@ -3,7 +3,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
-import { dateKey, tapChanges } from "@/lib/periods";
+import { dateKey, isDone, isScheduled, tapChanges, wouldComplete } from "@/lib/periods";
+import { openAmount } from "@/lib/amount";
 import type { Category, Habit, HabitCompletion, HabitType, HabitWithCompletions, SkippedPeriod, User } from "@shared/schema";
 
 export type HabitInput = {
@@ -14,6 +15,9 @@ export type HabitInput = {
   days?: number[] | null;
   timesPerWeek?: number | null;
   why?: string | null;
+  timeOfDay?: string | null;
+  amount?: { target: number; unit: string } | null;
+  after?: string | null;
 };
 
 function refreshStats() {
@@ -83,6 +87,61 @@ export function useHabits() {
       refreshStats();
     },
   });
+
+  // Amount habits: set how much was done on a day.
+  const setValue = useMutation({
+    mutationFn: (v: { habitId: string; date: string; value: number }) => apiRequest("POST", "/api/completions/value", v),
+    onMutate: async ({ habitId, date, value }) => {
+      await queryClient.cancelQueries({ queryKey: ["/api/habits"] });
+      const prev = queryClient.getQueryData<HabitWithCompletions[]>(["/api/habits"]);
+      queryClient.setQueryData<HabitWithCompletions[]>(["/api/habits"], (old) =>
+        old?.map((h) => {
+          if (h.id !== habitId) return h;
+          const rest = h.completions.filter((c) => c.date !== date);
+          const target = h.amount?.target ?? 1;
+          return { ...h, completions: value > 0 ? [...rest, { id: `tmp-${date}`, habitId, date, value, completed: value >= target }] : rest };
+        }),
+      );
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && queryClient.setQueryData(["/api/habits"], ctx.prev),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      refreshStats();
+    },
+  });
+
+  /** Habit stacking: after finishing a habit today, offer the one that follows it. */
+  const offerNext = (habit: HabitWithCompletions, key: string) => {
+    if (habit.type !== "daily" || key !== dateKey(new Date())) return;
+    const next = habits.find((h) => h.after === habit.id && h.type === "daily" && isScheduled(h, key) && !isDone(h, key));
+    if (!next) return;
+    toast({
+      title: `Next up: ${next.emoji} ${next.title}`,
+      description: `You stacked it after ${habit.title}.`,
+      action: createElement(
+        ToastAction,
+        {
+          altText: `Mark ${next.title} done`,
+          onClick: () => doTap(next, key),
+          "data-testid": "button-next-up",
+        } as any,
+        next.amount ? "Open" : "Done",
+      ) as any,
+    });
+  };
+
+  const doTap = (habit: HabitWithCompletions, key: string) => {
+    if (habit.amount && habit.type === "daily") {
+      openAmount(habit.id, key);
+      return;
+    }
+    const ch = tapChanges(habit, key);
+    if (!ch.add.length && !ch.remove.length) return;
+    const completes = wouldComplete(habit, key);
+    setMarks.mutate({ habitId: habit.id, ...ch });
+    if (completes) offerNext(habit, key);
+  };
 
   const toggleSkip = useMutation({
     mutationFn: (v: { dateKey: string; type: HabitType }) => apiRequest("POST", "/api/skipped-periods/toggle", v),
@@ -222,9 +281,12 @@ export function useHabits() {
     toggle: (habitId: string, date: string, completed: boolean) =>
       setMarks.mutate({ habitId, add: completed ? [date] : [], remove: completed ? [] : [date] }),
     /** What tapping a habit does for a period (handles "N times a week"). */
-    tap: (habit: HabitWithCompletions, key: string) => {
-      const ch = tapChanges(habit, key);
-      if (ch.add.length || ch.remove.length) setMarks.mutate({ habitId: habit.id, ...ch });
+    tap: doTap,
+    /** Amount habits: set the day's amount (and offer the next stacked habit when it hits the target). */
+    setAmount: (habit: HabitWithCompletions, key: string, value: number) => {
+      const was = isDone(habit, key);
+      setValue.mutate({ habitId: habit.id, date: key, value });
+      if (!was && habit.amount && value >= habit.amount.target) offerNext(habit, key);
     },
     toggleSkip: (type: HabitType, dateKey: string) => toggleSkip.mutate({ type, dateKey }),
     createHabit,

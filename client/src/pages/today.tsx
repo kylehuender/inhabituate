@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CoachCard, FocusBanner, WeeklyRecapCard } from "@/components/coach";
+import { ShareWeekButton } from "@/components/share-week";
+import { AiLetterCard } from "@/components/ai-coach";
+import { TimerBanner } from "@/components/amount-sheet";
 import { useCoach } from "@/lib/useCoach";
+import { currentTimeOfDay, groupByTime, stackOrder } from "@/lib/routines";
 import { confetti } from "@/lib/confetti";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -77,7 +81,7 @@ export default function TodayPage() {
             {/* Hero */}
             <section
               className="animate-rise-in relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-primary/20"
-              style={{ background: "linear-gradient(135deg, hsl(152 30% 38%) 0%, hsl(160 35% 28%) 100%)" }}
+              style={{ background: "var(--hero-bg)" }}
               data-testid="card-today"
             >
               <div className="pointer-events-none absolute -right-10 -top-12 h-44 w-44 rounded-full bg-white/10" />
@@ -120,10 +124,15 @@ export default function TodayPage() {
 
             <WeeklyRecapCard />
             <FocusBanner />
+        <TimerBanner />
             <CoachCard />
+            <AiLetterCard />
             <BackupReminder />
 
             <WeekStrip daily={byType.daily} curve={curve} skipped={skippedByType.daily} today={day} />
+            <div className="mt-1.5 flex justify-end px-1">
+              <ShareWeekButton />
+            </div>
 
             {/* Today's daily habits */}
             <ChecklistSection
@@ -300,7 +309,10 @@ function ChecklistSection({
 
   const { missed, focus } = useCoach();
   const rank = (h: HabitWithCompletions) => (focus?.id === h.id ? 0 : missed.has(h.id) ? 1 : 2);
-  const todo = habits.filter((h) => !isDone(h, period.key)).sort((a, b) => rank(a) - rank(b));
+  const todo = stackOrder(habits.filter((h) => !isDone(h, period.key)).sort((a, b) => rank(a) - rank(b)));
+  const groups = period.type === "daily" ? groupByTime(todo) : null;
+  const nowPart = currentTimeOfDay();
+  const byId = new Map(habits.map((h) => [h.id, h]));
 
   // Confetti when the last habit of the day gets checked off.
   const prevLeft = useRef(todo.length);
@@ -340,27 +352,43 @@ function ChecklistSection({
           </p>
         )
       ) : (
-        <RowGroup className={cn(skipped && "opacity-60")}>
-          {todo.map((h) => (
-            <HabitRow
-              key={h.id}
-              habit={h}
-              checked={false}
-              meta={
-                focus?.id === h.id ? (
-                  <span className="font-medium text-amber-600">⭐ This week's focus</span>
-                ) : missed.has(h.id) && period.type === "daily" ? (
-                  <span className="font-medium text-orange-600" data-testid={`missed-${h.id}`}>
-                    Missed last time · don't miss twice
-                  </span>
-                ) : undefined
-              }
-              leaveOnCheck={wouldComplete(h, period.key)}
-              progress={progressIn(h, period.key)}
-              onToggle={() => onToggle(h)}
-            />
+        <div className="space-y-3">
+          {(groups ?? [{ id: "all", label: "", emoji: "", habits: todo }]).map((g) => (
+            <div key={g.id} data-testid={groups ? `routine-${g.id}` : undefined}>
+              {groups && (
+                <p className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+                  <span>{g.emoji}</span> {g.label}
+                  {g.id === nowPart && <span className="rounded-full bg-primary/15 px-1.5 py-px text-[10px] text-primary">Now</span>}
+                </p>
+              )}
+              <RowGroup className={cn(skipped && "opacity-60")}>
+                {g.habits.map((h) => (
+                <HabitRow
+                  key={h.id}
+                  habit={h}
+                  checked={false}
+                  meta={
+                    focus?.id === h.id ? (
+                      <span className="font-medium text-amber-600">⭐ This week's focus</span>
+                    ) : missed.has(h.id) && period.type === "daily" ? (
+                      <span className="font-medium text-orange-600" data-testid={`missed-${h.id}`}>
+                        Missed last time · don't miss twice
+                      </span>
+                    ) : h.after && byId.get(h.after) ? (
+                      <span data-testid={`after-${h.id}`}>
+                        ↳ After {byId.get(h.after)!.emoji} {byId.get(h.after)!.title}
+                      </span>
+                    ) : undefined
+                  }
+                  leaveOnCheck={wouldComplete(h, period.key)}
+                  progress={progressIn(h, period.key)}
+                  onToggle={() => onToggle(h)}
+                />
+                ))}
+              </RowGroup>
+            </div>
           ))}
-        </RowGroup>
+        </div>
       )}
 
       {done.length > 0 && (

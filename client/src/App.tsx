@@ -31,6 +31,8 @@ import ReorderPage from "@/pages/reorder";
 import ReviewPage from "@/pages/review";
 import { useAppBadge } from "@/lib/badge";
 import { AchievementWatcher } from "@/components/coach";
+import { applyAccent, applyAppIcon } from "@/lib/themes";
+import { AmountSheet } from "@/components/amount-sheet";
 
 // When the app comes back to the foreground on a new day, reload so
 // "today" and the grades are current.
@@ -149,9 +151,20 @@ function DeleteHabitConfirm() {
   );
 }
 
+/** Keep the accent colour and icon in step with the saved profile (e.g. after restoring a backup). */
+function useSavedLook() {
+  const { profile } = useHabits();
+  useEffect(() => {
+    if (!profile) return;
+    applyAccent(profile.accent);
+    applyAppIcon(profile.appIcon);
+  }, [profile?.accent, profile?.appIcon]);
+}
+
 function Shell() {
   useRefreshOnResume();
   useAppBadge();
+  useSavedLook();
   return (
     <YearProvider>
       <ScrollToTopOnNavigate />
@@ -171,6 +184,7 @@ function Shell() {
       <HabitEditor />
       <DeleteHabitConfirm />
       <AchievementWatcher />
+      <AmountSheet />
       <TabBar />
     </YearProvider>
   );

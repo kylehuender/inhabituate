@@ -25,6 +25,9 @@ import { useTheme } from "@/components/theme-provider";
 import { Plus, Pencil, Trash2, Download, Upload, RotateCcw, Sun, Moon, Smartphone, ChevronRight, Sheet, Trophy, ArrowUpDown, BellRing } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/app-shell";
 import { cn } from "@/lib/utils";
+import { getAiKey, setAiKey, statsSummary } from "@/lib/aiCoach";
+import { useCoach } from "@/lib/useCoach";
+import { ACCENTS, APP_ICONS, applyAccent, applyAppIcon } from "@/lib/themes";
 import { gradeHex } from "@/lib/gradeUtils";
 import {
   AlertDialog,
@@ -299,6 +302,58 @@ export default function SettingsPage() {
               ))}
             </div>
           </div>
+          <div className="border-t border-border/60 px-3.5 py-3">
+            <p className="text-[15px] font-medium">Colour</p>
+            <div className="mt-2 flex flex-wrap gap-2.5" role="radiogroup" data-testid="select-accent">
+              {ACCENTS.map((a) => {
+                const on = (profile?.accent ?? "green") === a.id;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={a.name}
+                    onClick={() => {
+                      applyAccent(a.id);
+                      setProfile({ accent: a.id });
+                    }}
+                    className={cn("pressable h-9 w-9 rounded-full ring-offset-2 ring-offset-card", on && "ring-2 ring-foreground")}
+                    style={{ backgroundColor: a.hex }}
+                    data-testid={`accent-${a.id}`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+          <div className="border-t border-border/60 px-3.5 py-3">
+            <p className="text-[15px] font-medium">Home Screen icon</p>
+            <div className="mt-2 grid grid-cols-5 gap-2" role="radiogroup" data-testid="select-icon">
+              {APP_ICONS.map((i) => {
+                const on = (profile?.appIcon ?? "green") === i.id;
+                return (
+                  <button
+                    key={i.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    aria-label={`${i.name} icon`}
+                    onClick={() => {
+                      applyAppIcon(i.id);
+                      setProfile({ appIcon: i.id });
+                    }}
+                    className={cn("pressable aspect-square overflow-hidden rounded-[22%] ring-offset-2 ring-offset-card", on ? "ring-2 ring-foreground" : "ring-1 ring-border")}
+                    data-testid={`icon-${i.id}`}
+                  >
+                    <img src={`icons/${i.id}-180.png`} alt="" className="h-full w-full" />
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              To see a new icon on your Home Screen, remove the app icon (your habits stay on the phone) and add it again from Safari's Share menu.
+            </p>
+          </div>
         </Group>
 
         <Group
@@ -406,6 +461,8 @@ export default function SettingsPage() {
             Add category
           </button>
         </Group>
+
+        <AiCoachSettings />
 
         <Group
           title="Reminders"
@@ -570,5 +627,87 @@ function ActionRow({ icon: Icon, label, onClick, testId, destructive = false }: 
       <span className="flex-1">{label}</span>
       {!destructive && <ChevronRight className="h-4 w-4 text-muted-foreground" />}
     </button>
+  );
+}
+
+/** Opt-in AI coach: needs the person's own Anthropic API key, kept on this phone only. */
+function AiCoachSettings() {
+  const { habits, skippedByType, profile } = useHabits();
+  const { days } = useCoach();
+  const [key, setKey] = useState(getAiKey());
+  const [saved, setSaved] = useState(!!getAiKey());
+  const [showSummary, setShowSummary] = useState(false);
+  const enabled = !!profile?.ai?.enabled;
+
+  const setEnabled = (on: boolean) =>
+    apiRequest("PATCH", "/api/auth/profile", { ai: { ...(profile?.ai ?? {}), enabled: on } }).then(() =>
+      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] }),
+    );
+
+  return (
+    <Group
+      title="AI coach (optional)"
+      footer="Off by default. When on, tapping “Write this week's letter” sends a summary of your stats (habit names, percentages, streaks and your “why” notes) to Anthropic's Claude API using your own key. Nothing is sent otherwise, and the key is never included in backups."
+    >
+      <Row label="Weekly letters from Claude">
+        <Switch checked={enabled} onCheckedChange={setEnabled} data-testid="switch-ai" />
+      </Row>
+      {enabled && (
+        <div className="space-y-2.5 px-4 py-3">
+          <p className="text-[13px] text-muted-foreground">
+            Paste an API key from console.anthropic.com (API keys). Usage is billed to that account; a letter costs well under a cent.
+          </p>
+          <div className="flex gap-2">
+            <Input
+              type="password"
+              autoComplete="off"
+              placeholder="sk-ant-…"
+              value={key}
+              onChange={(e) => {
+                setKey(e.target.value);
+                setSaved(false);
+              }}
+              className="h-11 flex-1 rounded-xl"
+              data-testid="input-ai-key"
+            />
+            {saved && key ? (
+              <Button
+                variant="secondary"
+                className="h-11 rounded-xl"
+                onClick={() => {
+                  setAiKey("");
+                  setKey("");
+                  setSaved(false);
+                }}
+                data-testid="button-remove-ai-key"
+              >
+                Remove
+              </Button>
+            ) : (
+              <Button
+                className="h-11 rounded-xl"
+                disabled={!key.trim()}
+                onClick={() => {
+                  setAiKey(key);
+                  setSaved(true);
+                }}
+                data-testid="button-save-ai-key"
+              >
+                Save
+              </Button>
+            )}
+          </div>
+          {saved && key && <p className="text-[13px] font-medium text-primary">Key saved on this phone. Your letter appears on Today.</p>}
+          <button type="button" className="text-[13px] font-medium text-primary" onClick={() => setShowSummary((v) => !v)} data-testid="button-show-ai-summary">
+            {showSummary ? "Hide what gets sent" : "See exactly what gets sent"}
+          </button>
+          {showSummary && (
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-xl bg-muted p-3 text-[11px] leading-relaxed" data-testid="text-ai-summary">
+              {statsSummary(habits, skippedByType, days, profile?.firstName ?? null)}
+            </pre>
+          )}
+        </div>
+      )}
+    </Group>
   );
 }

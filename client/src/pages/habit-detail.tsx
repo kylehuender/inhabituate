@@ -7,6 +7,7 @@ import { HabitIcon } from "@/components/habit-row";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useYear } from "@/components/year-provider";
+import { YearHeatmap } from "@/components/heatmap";
 import { useHabits } from "@/lib/useHabits";
 import { saveCoach, useCoach } from "@/lib/useCoach";
 import { recentRecord, suggestionsFor } from "@/lib/coach";
@@ -26,6 +27,7 @@ import {
   progressIn,
   scheduleLabel,
   periodsInYear,
+  amountOn,
   unitName,
   type Period,
 } from "@/lib/periods";
@@ -105,6 +107,19 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
               {scheduleLabel(habit) && (
                 <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground" data-testid="text-schedule">
                   {scheduleLabel(habit)}
+                </span>
+              )}
+              {habit.amount && (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground" data-testid="text-amount-goal">
+                  {habit.amount.target} {habit.amount.unit} a day
+                </span>
+              )}
+              {habit.timeOfDay && (
+                <span className="rounded-full bg-muted px-2 py-0.5 capitalize text-muted-foreground">{habit.timeOfDay}</span>
+              )}
+              {habit.after && habits.find((h) => h.id === habit.after) && (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">
+                  After {habits.find((h) => h.id === habit.after)!.title}
                 </span>
               )}
               {habit.category && (
@@ -203,7 +218,29 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
             {selectedYear} hasn't started yet.
           </p>
         ) : habit.type === "daily" ? (
-          <DailyHistory habit={habit} year={selectedYear} skipped={skipped} now={now} onToggle={(k, v) => toggle(habit.id, k, v)} curve={curve} />
+          <>
+            <DailyHistory
+              habit={habit}
+              year={selectedYear}
+              skipped={skipped}
+              now={now}
+              onToggle={(k, v) => (habit.amount ? tap(habit, k) : toggle(habit.id, k, v))}
+              curve={curve}
+            />
+            <SectionTitle>Year at a glance</SectionTitle>
+            <YearHeatmap
+              year={selectedYear}
+              testId="heatmap-habit"
+              valueFor={(k) => {
+                const st = cellState(habit, k, skipped, dateKey(now));
+                if (st === "future") return "future";
+                if (st === "inactive") return "off";
+                if (st === "skipped") return "skipped";
+                if (habit.amount) return Math.min(1, amountOn(habit, k) / habit.amount.target);
+                return st === "done" ? 1 : 0;
+              }}
+            />
+          </>
         ) : (
           <PeriodHistory habit={habit} year={selectedYear} skipped={skipped} now={now} onTap={(k) => tap(habit, k)} />
         )}
