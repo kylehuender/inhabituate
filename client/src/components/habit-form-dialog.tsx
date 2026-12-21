@@ -45,7 +45,7 @@ import type { Habit, Category, HabitWithCompletions } from "@shared/schema";
 
 const habitFormSchema = z.object({
   title: z.string().min(1, "Title is required").max(100),
-  emoji: z.string().min(1, "Please select an emoji"),
+  emoji: z.string(),
   type: z.enum(["daily", "weekly", "monthly"]),
   categoryId: z.string().nullable(),
   days: z.array(z.number()).min(1, "Pick at least one day"),
@@ -68,6 +68,8 @@ type HabitSubmit = Pick<HabitFormValues, "title" | "emoji" | "type" | "categoryI
   after: string | null;
 };
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
+/** Used when no emoji is picked. */
+const DEFAULT_EMOJI = "✅";
 const EXTRA_DEFAULTS = { timeOfDay: "", useAmount: false, amountTarget: 8, amountUnit: "glasses", after: "" };
 const UNIT_PRESETS = [
   { unit: "glasses", target: 8 },
@@ -171,7 +173,7 @@ export function HabitFormDialog({
   const handleSubmit = (data: HabitFormValues) => {
     onSubmit({
       title: data.title,
-      emoji: data.emoji,
+      emoji: data.emoji || DEFAULT_EMOJI,
       type: data.type,
       categoryId: data.categoryId,
       days: data.type === "daily" && data.days.length < 7 ? [...data.days].sort() : null,
@@ -196,7 +198,6 @@ export function HabitFormDialog({
     [shuffled, habits, watchedType],
   );
 
-  const SUGGESTED = ["💪", "🏃", "🧘", "📚", "💧", "🥗", "😴", "✍️", "🙏", "💰", "🎨", "📵"];
   const FREQUENCIES = [
     { value: "daily", label: "Daily", hint: "Every day" },
     { value: "weekly", label: "Weekly", hint: "Once a week" },
@@ -311,31 +312,6 @@ export function HabitFormDialog({
                 </div>
               </div>
             )}
-
-            <FormField
-              control={form.control}
-              name="emoji"
-              render={({ field, fieldState }) => (
-                <div>
-                  <div className="no-scrollbar -mx-5 flex gap-1.5 overflow-x-auto px-5">
-                    {SUGGESTED.map((e) => (
-                      <button
-                        key={e}
-                        type="button"
-                        onClick={() => field.onChange(e)}
-                        className={cn(
-                          "pressable flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-xl",
-                          field.value === e ? "bg-primary/15 ring-2 ring-primary" : "bg-muted",
-                        )}
-                      >
-                        {e}
-                      </button>
-                    ))}
-                  </div>
-                  {fieldState.error && <p className="mt-1 text-sm font-medium text-destructive">{fieldState.error.message}</p>}
-                </div>
-              )}
-            />
 
             <FormField
               control={form.control}
