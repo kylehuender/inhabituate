@@ -1,29 +1,12 @@
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ChevronLeft, ChevronRight, Flame, MoreHorizontal, Pencil, SkipForward, Trash2, Trophy, CheckCheck } from "lucide-react";
+import { ChevronLeft, ChevronRight, Flame, Pencil, SkipForward, Trophy, CheckCheck } from "lucide-react";
 import { PageBody, PageHeader, SectionTitle, YearPill } from "@/components/app-shell";
 import { GradeRing } from "@/components/grade-ring";
 import { HabitIcon } from "@/components/habit-row";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useYear } from "@/components/year-provider";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { useHabits } from "@/lib/useHabits";
 import { gradeHex } from "@/lib/gradeUtils";
 import { cn } from "@/lib/utils";
@@ -49,7 +32,6 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
   const { selectedYear } = useYear();
   const { habits, categories, curve, skippedByType, toggle, updateHabit, deleteHabit, isLoading } = useHabits();
   const [editing, setEditing] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
 
   const habit = habits.find((h) => h.id === habitId);
 
@@ -84,22 +66,14 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
         right={
           <>
             <YearPill />
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <button type="button" className="pressable flex h-9 w-9 items-center justify-center rounded-full bg-card shadow-sm ring-1 ring-border/70" aria-label="Habit options" data-testid="button-habit-menu">
-                  <MoreHorizontal className="h-5 w-5" />
-                </button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-44">
-                <DropdownMenuItem onSelect={() => setEditing(true)} data-testid="button-edit-habit">
-                  <Pencil className="mr-2 h-4 w-4" /> Edit habit
-                </DropdownMenuItem>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => setConfirmDelete(true)} className="text-destructive focus:text-destructive" data-testid="button-delete-habit">
-                  <Trash2 className="mr-2 h-4 w-4" /> Delete habit
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="pressable inline-flex h-9 items-center gap-1.5 rounded-full bg-card px-3.5 text-sm font-semibold shadow-sm ring-1 ring-border/70"
+              data-testid="button-edit-habit"
+            >
+              <Pencil className="h-4 w-4" /> Edit
+            </button>
           </>
         }
       />
@@ -157,28 +131,9 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
         categories={categories}
         habit={habit}
         isLoading={updateHabit.isPending}
+        onDelete={() => deleteHabit.mutate(habit.id, { onSuccess: () => navigate(`/${habit.type}`) })}
       />
 
-      <AlertDialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete “{habit.title}”?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This permanently removes the habit and all of its check-offs. This can't be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => deleteHabit.mutate(habit.id, { onSuccess: () => navigate(`/${habit.type}`) })}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              data-testid="button-confirm-delete"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </>
   );
 }

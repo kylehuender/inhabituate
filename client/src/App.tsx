@@ -10,6 +10,7 @@ import { YearProvider } from "@/components/year-provider";
 import { AddButton, TabBar } from "@/components/app-shell";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { useHabits } from "@/lib/useHabits";
+import { openHabitEditor, useHabitEditorTarget } from "@/lib/habitEditor";
 import NotFound from "@/pages/not-found";
 import TodayPage from "@/pages/today";
 import PeriodPage from "@/pages/period";
@@ -66,6 +67,37 @@ function AddHabit() {
   );
 }
 
+/** The edit sheet that opens when you press and hold a habit anywhere. */
+function HabitEditor() {
+  const id = useHabitEditorTarget();
+  const [location, navigate] = useLocation();
+  const { habits, categories, updateHabit, deleteHabit } = useHabits();
+  const habit = id ? habits.find((h) => h.id === id) ?? null : null;
+  const close = () => openHabitEditor(null);
+  const detailsHref = habit ? `/habits/${habit.id}` : undefined;
+
+  return (
+    <HabitFormDialog
+      open={!!habit}
+      onOpenChange={(o) => !o && close()}
+      habit={habit}
+      categories={categories}
+      isLoading={updateHabit.isPending}
+      onSubmit={(data) => habit && updateHabit.mutate({ id: habit.id, data }, { onSuccess: close })}
+      onDelete={() =>
+        habit &&
+        deleteHabit.mutate(habit.id, {
+          onSuccess: () => {
+            close();
+            if (location === detailsHref) navigate(`/${habit.type}`);
+          },
+        })
+      }
+      detailsHref={location === detailsHref ? undefined : detailsHref}
+    />
+  );
+}
+
 function Shell() {
   useRefreshOnResume();
   return (
@@ -81,6 +113,7 @@ function Shell() {
         <Route component={NotFound} />
       </Switch>
       <AddHabit />
+      <HabitEditor />
       <TabBar />
     </YearProvider>
   );

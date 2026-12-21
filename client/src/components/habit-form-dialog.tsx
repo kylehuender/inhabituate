@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
-import { Shuffle, SmilePlus, Sparkles } from "lucide-react";
+import { BarChart3, Shuffle, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { HABIT_SUGGESTIONS, categoryIdFor, shuffle, unusedSuggestions } from "@/lib/habitSuggestions";
 import { cn } from "@/lib/utils";
 import {
@@ -58,6 +58,10 @@ interface HabitFormDialogProps {
   habit?: Habit | null;
   defaultType?: "daily" | "weekly" | "monthly";
   isLoading?: boolean;
+  /** When editing: offer a Delete button (asks to confirm with a second tap). */
+  onDelete?: () => void;
+  /** When editing: link to the habit's stats page. */
+  detailsHref?: string;
 }
 
 export function HabitFormDialog({
@@ -68,7 +72,10 @@ export function HabitFormDialog({
   habit,
   defaultType = "daily",
   isLoading = false,
+  onDelete,
+  detailsHref,
 }: HabitFormDialogProps) {
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const isEditing = !!habit;
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const { data: habits = [] } = useQuery<HabitWithCompletions[]>({ queryKey: ["/api/habits"] });
@@ -87,6 +94,7 @@ export function HabitFormDialog({
   // Reset form when dialog opens or habit changes
   useEffect(() => {
     if (open) {
+      setConfirmingDelete(false);
       if (!habit) setShuffled(shuffle(HABIT_SUGGESTIONS));
       if (habit) {
         form.reset({
@@ -329,6 +337,37 @@ export function HabitFormDialog({
             <Button type="submit" disabled={isLoading} className="h-12 w-full rounded-2xl text-base font-semibold" data-testid="button-save-habit">
               {isLoading ? "Saving…" : isEditing ? "Save changes" : "Add habit"}
             </Button>
+
+            {isEditing && (onDelete || detailsHref) && (
+              <div className="flex items-center justify-between gap-3">
+                {detailsHref ? (
+                  <Link
+                    href={detailsHref}
+                    onClick={() => onOpenChange(false)}
+                    className="pressable inline-flex items-center gap-1.5 text-sm font-medium text-primary"
+                    data-testid="link-habit-stats"
+                  >
+                    <BarChart3 className="h-4 w-4" /> Stats &amp; history
+                  </Link>
+                ) : (
+                  <span />
+                )}
+                {onDelete && (
+                  <button
+                    type="button"
+                    onClick={() => (confirmingDelete ? onDelete() : setConfirmingDelete(true))}
+                    className={cn(
+                      "pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-destructive",
+                      confirmingDelete && "bg-destructive text-destructive-foreground",
+                    )}
+                    data-testid="button-delete-habit-sheet"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {confirmingDelete ? "Tap again to delete" : "Delete"}
+                  </button>
+                )}
+              </div>
+            )}
           </form>
         </Form>
       </DialogSheetContent>

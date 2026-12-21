@@ -1,6 +1,8 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { openHabitEditor } from "@/lib/habitEditor";
+import { haptic } from "@/lib/useHabits";
 import type { HabitWithCompletions } from "@shared/schema";
 
 /** Emoji on a tile tinted with the habit's category colour. */
@@ -33,7 +35,49 @@ export function CheckCircle({ checked, disabled }: { checked: boolean; disabled?
 }
 
 /**
- * One habit in a checklist. Tapping the row toggles it.
+ * Press-and-hold detection that leaves taps and scrolling alone.
+ * Returns props for the element and a check to call at the top of its click handler.
+ */
+function useLongPress(onLongPress: () => void, ms = 500) {
+  const timer = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
+  const fired = useRef(false);
+  const cancel = () => {
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = null;
+  };
+  return {
+    props: {
+      onPointerDown: (e: React.PointerEvent) => {
+        fired.current = false;
+        start.current = { x: e.clientX, y: e.clientY };
+        cancel();
+        timer.current = window.setTimeout(() => {
+          fired.current = true;
+          haptic();
+          onLongPress();
+        }, ms);
+      },
+      onPointerMove: (e: React.PointerEvent) => {
+        if (start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) cancel();
+      },
+      onPointerUp: cancel,
+      onPointerLeave: cancel,
+      onPointerCancel: cancel,
+      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+    },
+    /** True (once) if this click is the end of a long press and should be ignored. */
+    consumed: () => {
+      const f = fired.current;
+      fired.current = false;
+      return f;
+    },
+  };
+}
+
+/**
+ * One habit in a checklist. Tapping the row toggles it; pressing and
+ * holding opens its edit sheet.
  * `leaveOnCheck` plays a short slide-away before reporting the check
  * (used on Today, where done habits disappear).
  */
@@ -57,8 +101,10 @@ export function HabitRow({
   const [leaving, setLeaving] = useState(false);
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
   const shown = optimistic ?? checked;
+  const hold = useLongPress(() => openHabitEditor(habit.id));
 
   const handle = () => {
+    if (hold.consumed()) return;
     if (disabled || leaving) return;
     const next = !checked;
     if (leaveOnCheck && next) {
@@ -72,7 +118,8 @@ export function HabitRow({
 
   return (
     <div
-      className={cn("flex items-center gap-3 px-3.5 py-2.5", leaving && "animate-row-leave", disabled && "opacity-45")}
+      {...hold.props}
+      className={cn("flex select-none items-center gap-3 px-3.5 py-2.5 [-webkit-touch-callout:none]", leaving && "animate-row-leave", disabled && "opacity-45")}
       data-testid={`habit-item-${habit.id}`}
     >
       <button

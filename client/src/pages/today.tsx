@@ -154,6 +154,12 @@ export default function TodayPage() {
               defaultCollapsed
             />
 
+            {habits.length > 0 && (
+              <p className="mt-4 text-center text-[12px] text-muted-foreground" data-testid="text-edit-tip">
+                Tip: press and hold a habit to edit or delete it.
+              </p>
+            )}
+
             <IdeasCard />
           </>
         )}
