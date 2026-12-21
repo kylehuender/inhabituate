@@ -1,0 +1,61 @@
+# InHabituate (phone app)
+
+A grade-based habit tracker built from the *2026 - Habits Tracker* spreadsheet.
+It runs as a home-screen web app: it gets its own icon, opens full-screen,
+works offline, and keeps all of your data **on your phone** (no account, no server).
+
+## What's in it
+
+- **Overview**: today's daily habits; tap one to check it off and it disappears. Shows your overall grade.
+- **Daily / Weekly / Monthly**: grids of check boxes with a grade per day/week/month and per habit.
+- **Habit detail**: tap a habit's name for its calendar and history.
+- **Settings**: your name, theme, grade curve, categories, and **Backup / Restore / Start Over**.
+
+Grades use the spreadsheet's scale (≥97% A+, >93% A, … <60% F). A habit's grade counts
+only the days (weeks, months) since the habit was added, and the year picker keeps each year separate.
+
+The 39 habits from the spreadsheet (19 daily, 8 weekly, 12 monthly) are loaded the first
+time the app opens. They're grouped into 5 starter categories you can rename or delete in Settings.
+
+## Your data
+
+Everything is stored in the browser storage of the installed app on your phone.
+Use **Settings → Download Backup** every so often and save the file to iCloud Drive / Google Drive / Files.
+**Restore From Backup** loads it back (for example on a new phone).
+
+## Put it on your phone
+
+The app must be served from a web address once so your phone can install it.
+After that it works offline.
+
+**Option A: GitHub Pages (free; updates automatically)**
+1. Push this folder to a GitHub repository (branch `main`).
+2. In the repo: Settings → Pages → Source: **GitHub Actions**.
+3. The included workflow builds and publishes it to `https://<you>.github.io/<repo>/`.
+
+**Option B: Replit**: import this folder and create a *Static* deployment with build
+command `npm run build` and public directory `dist`.
+
+Then on the phone:
+- **iPhone (Safari)**: open the address → Share → **Add to Home Screen**.
+- **Android (Chrome)**: open the address → ⋮ menu → **Install app** / **Add to Home screen**.
+
+Open it from the home-screen icon from then on. (On iPhone, the home-screen app has its own
+storage, separate from Safari, so do your tracking from the icon.)
+
+## Develop
+
+```bash
+npm install
+npm run dev      # local dev server (open the printed address; add --host to try on your phone over Wi-Fi)
+npm run check    # typecheck
+npm run build    # production build into dist/
+npm run preview  # serve the build
+```
+
+Code map:
+- `client/src/lib/localApi.ts`: the on-device data store. The screens still request `/api/...`
+  as they did with the old server, and this file answers those requests from local storage.
+- `client/src/lib/seedHabits.ts`: the starter habits from the spreadsheet.
+- `client/public/manifest.webmanifest`, `client/public/sw.js`: home-screen install and offline support.
+- `client/src/pages/`: Overview, grids, habit detail and Settings.

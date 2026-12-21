@@ -1,104 +1,59 @@
-import { sql, relations } from "drizzle-orm";
-import { pgTable, text, varchar, integer, boolean, date, timestamp, pgEnum } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod";
+// Data types shared across the app. Everything is stored on the device
+// (see client/src/lib/localApi.ts) so these are plain TypeScript types.
 
-// Re-export auth models
-export * from "./models/auth";
+export type HabitType = "daily" | "weekly" | "monthly";
 
-// Enums
-export const habitTypeEnum = pgEnum("habit_type", ["daily", "weekly", "monthly"]);
+export type Category = {
+  id: string;
+  name: string;
+  color: string;
+};
 
-// Categories table
-export const categories = pgTable("categories", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull(),
-  name: text("name").notNull(),
-  color: text("color").notNull(),
-});
+export type InsertCategory = Omit<Category, "id">;
 
-export const categoriesRelations = relations(categories, ({ many }) => ({
-  habits: many(habits),
-}));
+export type Habit = {
+  id: string;
+  title: string;
+  emoji: string;
+  type: HabitType;
+  categoryId: string | null;
+  /** YYYY-MM-DD, the first day this habit counts toward grades */
+  createdAt: string;
+};
 
-// Habits table
-export const habits = pgTable("habits", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull(),
-  title: text("title").notNull(),
-  emoji: text("emoji").notNull(),
-  type: habitTypeEnum("type").notNull(),
-  categoryId: varchar("category_id"),
-  createdAt: date("created_at").notNull().default(sql`CURRENT_DATE`),
-});
+export type InsertHabit = Omit<Habit, "id" | "createdAt">;
 
-export const habitsRelations = relations(habits, ({ one, many }) => ({
-  category: one(categories, {
-    fields: [habits.categoryId],
-    references: [categories.id],
-  }),
-  completions: many(habitCompletions),
-}));
+export type HabitCompletion = {
+  id: string;
+  habitId: string;
+  /** Day key (YYYY-MM-DD), week key or month key depending on habit type */
+  date: string;
+  completed: boolean;
+};
 
-// Habit completions table
-export const habitCompletions = pgTable("habit_completions", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  habitId: varchar("habit_id").notNull(),
-  date: text("date").notNull(),
-  completed: boolean("completed").notNull().default(false),
-});
+export type SkippedPeriod = {
+  id: string;
+  dateKey: string;
+  type: HabitType;
+};
 
-export const habitCompletionsRelations = relations(habitCompletions, ({ one }) => ({
-  habit: one(habits, {
-    fields: [habitCompletions.habitId],
-    references: [habits.id],
-  }),
-}));
-
-// Skipped periods table
-export const skippedPeriods = pgTable("skipped_periods", {
-  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  userId: varchar("user_id").notNull(),
-  dateKey: text("date_key").notNull(),
-  type: habitTypeEnum("type").notNull(),
-});
-
-// Insert schemas
-export const insertCategorySchema = createInsertSchema(categories).omit({
-  id: true,
-});
-
-export const insertHabitSchema = createInsertSchema(habits).omit({
-  id: true,
-  createdAt: true,
-});
-
-export const insertHabitCompletionSchema = createInsertSchema(habitCompletions).omit({
-  id: true,
-});
-
-export const insertSkippedPeriodSchema = createInsertSchema(skippedPeriods).omit({
-  id: true,
-});
-
-// Types
-export type InsertCategory = z.infer<typeof insertCategorySchema>;
-export type Category = typeof categories.$inferSelect;
-
-export type InsertHabit = z.infer<typeof insertHabitSchema>;
-export type Habit = typeof habits.$inferSelect;
-
-export type InsertHabitCompletion = z.infer<typeof insertHabitCompletionSchema>;
-export type HabitCompletion = typeof habitCompletions.$inferSelect;
-
-export type InsertSkippedPeriod = z.infer<typeof insertSkippedPeriodSchema>;
-export type SkippedPeriod = typeof skippedPeriods.$inferSelect;
-
-// Extended types for frontend use
 export type HabitWithCategory = Habit & {
   category?: Category | null;
 };
 
 export type HabitWithCompletions = HabitWithCategory & {
   completions: HabitCompletion[];
+};
+
+export type User = {
+  id: string;
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
+  profileImageUrl: string | null;
+  timezone: string | null;
+  curveEnabled: boolean;
+  curveValue: number;
+  hasCompletedOnboarding: boolean;
+  hasPassword: boolean;
 };

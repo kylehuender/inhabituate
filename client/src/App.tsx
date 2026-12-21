@@ -1,15 +1,14 @@
-import { useState } from "react";
-import { Switch, Route, useLocation } from "wouter";
+import { useEffect, useState } from "react";
+import { Router, Switch, Route, useLocation } from "wouter";
+import { useHashLocation } from "wouter/use-hash-location";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import { YearProvider, useYear } from "@/components/year-provider";
-import { useAuth } from "@/hooks/use-auth";
 import { SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
-import { Skeleton } from "@/components/ui/skeleton";
 import { FloatingActionButton } from "@/components/floating-action-button";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -18,7 +17,6 @@ import { useMutation } from "@tanstack/react-query";
 import { useToast } from "@/hooks/use-toast";
 import { Calendar } from "lucide-react";
 import NotFound from "@/pages/not-found";
-import LandingPage from "@/pages/landing";
 import OverviewPage from "@/pages/overview";
 import HabitGridPage from "@/pages/habit-grid";
 import HabitDetailPage from "@/pages/habit-detail";
@@ -46,7 +44,7 @@ function AuthenticatedLayout() {
 
   return (
     <SidebarProvider style={style as React.CSSProperties}>
-      <div className="flex h-screen w-full">
+      <div className="flex h-[100dvh] w-full pt-[env(safe-area-inset-top)]">
         <AppSidebar overallPercentage={overallStats?.percentage ?? 0} />
         <div className="flex flex-col flex-1 overflow-hidden">
           <header className="flex items-center justify-between gap-4 p-3 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -91,33 +89,32 @@ function AuthenticatedLayout() {
               <Route component={NotFound} />
             </Switch>
           </main>
-          <footer className="py-2 px-4 border-t bg-background">
-            <p className="text-xs text-muted-foreground text-center">©2025-2026 InHabituate, LLC. All Rights Reserved.</p>
-          </footer>
         </div>
       </div>
     </SidebarProvider>
   );
 }
 
+// When the app comes back to the foreground (e.g. the next morning), refresh
+// so "today" and the grades are up to date.
+function useRefreshOnResume() {
+  useEffect(() => {
+    let lastDay = new Date().toDateString();
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      const day = new Date().toDateString();
+      if (day !== lastDay) {
+        lastDay = day;
+        window.location.reload();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
+}
+
 function AppContent() {
-  const { user, isLoading, isAuthenticated } = useAuth();
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="flex flex-col items-center gap-4">
-          <Skeleton className="h-12 w-12 rounded-full" />
-          <Skeleton className="h-4 w-32" />
-        </div>
-      </div>
-    );
-  }
-
-  if (!isAuthenticated) {
-    return <LandingPage />;
-  }
-
+  useRefreshOnResume();
   return (
     <YearProvider>
       <AuthenticatedLayout />
@@ -129,11 +126,9 @@ function GlobalFAB() {
   const { toast } = useToast();
   const [location] = useLocation();
   const [isHabitDialogOpen, setIsHabitDialogOpen] = useState(false);
-  const { isAuthenticated } = useAuth();
 
   const { data: categories = [] } = useQuery<Category[]>({
     queryKey: ["/api/categories"],
-    enabled: isAuthenticated,
   });
 
   const createHabitMutation = useMutation({
@@ -164,7 +159,7 @@ function GlobalFAB() {
     createHabitMutation.mutate(data);
   };
 
-  const showFAB = isAuthenticated && location !== "/settings";
+  const showFAB = location !== "/settings";
 
   if (!showFAB) return null;
 
@@ -191,8 +186,10 @@ function App() {
       <ThemeProvider defaultTheme="system" storageKey="habit-tracker-theme">
         <TooltipProvider>
           <Toaster />
-          <AppContent />
-          <GlobalFAB />
+          <Router hook={useHashLocation}>
+            <AppContent />
+            <GlobalFAB />
+          </Router>
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>

@@ -1,11 +1,11 @@
 import { useState, useEffect, useRef } from "react";
+import { exportBackup, importBackup, resetData } from "@/lib/localApi";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
@@ -13,9 +13,8 @@ import { CategoryFormDialog } from "@/components/category-form-dialog";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
-import { useUpload } from "@/hooks/use-upload";
 import { useTheme } from "@/components/theme-provider";
-import { Plus, Edit2, Trash2, LogOut, Loader2, Save, Upload, Key, Eye, EyeOff, Sun, Moon } from "lucide-react";
+import { Plus, Edit2, Trash2, Loader2, Save, Download, Upload, RotateCcw, Sun, Moon } from "lucide-react";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,84 +27,90 @@ import {
 } from "@/components/ui/alert-dialog";
 import type { Category } from "@shared/schema";
 
-const TIMEZONES = [
-  { value: "America/New_York", label: "Eastern Time (ET)" },
-  { value: "America/Chicago", label: "Central Time (CT)" },
-  { value: "America/Denver", label: "Mountain Time (MT)" },
-  { value: "America/Los_Angeles", label: "Pacific Time (PT)" },
-  { value: "America/Anchorage", label: "Alaska Time (AKT)" },
-  { value: "Pacific/Honolulu", label: "Hawaii Time (HT)" },
-  { value: "Europe/London", label: "London (GMT)" },
-  { value: "Europe/Paris", label: "Paris (CET)" },
-  { value: "Europe/Berlin", label: "Berlin (CET)" },
-  { value: "Asia/Tokyo", label: "Tokyo (JST)" },
-  { value: "Asia/Shanghai", label: "Shanghai (CST)" },
-  { value: "Asia/Kolkata", label: "India (IST)" },
-  { value: "Australia/Sydney", label: "Sydney (AEST)" },
-  { value: "UTC", label: "UTC" },
-];
-
 export default function SettingsPage() {
   const { toast } = useToast();
-  const { user, logout, isLoggingOut } = useAuth();
+  const { user } = useAuth();
   const { theme, setTheme } = useTheme();
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
+  const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [timezone, setTimezone] = useState("UTC");
-  const [profileImageUrl, setProfileImageUrl] = useState("");
 
   const [curveEnabled, setCurveEnabled] = useState(false);
   const [curveValue, setCurveValue] = useState(0);
 
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
-  const [showNewPassword, setShowNewPassword] = useState(false);
-
-  const fileInputRef = useRef<HTMLInputElement>(null);
-
-  const saveProfileImage = async (imageUrl: string) => {
-    try {
-      await apiRequest("PATCH", "/api/auth/profile", { profileImageUrl: imageUrl });
-      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-      toast({ title: "Success", description: "Profile image saved" });
-    } catch (error) {
-      toast({ title: "Error", description: "Failed to save profile image", variant: "destructive" });
-    }
-  };
-
-  const { uploadFile, isUploading } = useUpload({
-    onSuccess: (response) => {
-      setProfileImageUrl(response.objectPath);
-      saveProfileImage(response.objectPath);
-    },
-    onError: (error) => {
-      toast({ title: "Error", description: error.message, variant: "destructive" });
-    },
-  });
+  const restoreInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (user) {
       setFirstName(user.firstName || "");
       setLastName(user.lastName || "");
-      setTimezone(user.timezone || "UTC");
-      setProfileImageUrl(user.profileImageUrl || "");
       setCurveEnabled(user.curveEnabled || false);
       setCurveValue(user.curveValue || 0);
     }
   }, [user]);
+
+  const refreshEverything = () => {
+    queryClient.invalidateQueries();
+  };
+
+  const handleDownloadBackup = async () => {
+    const json = exportBackup();
+    const fileName = `inhabituate-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    const file = new File([json], fileName, { type: "application/json" });
+    // On phones, the share sheet lets you save to Files / iCloud Drive / Google Drive.
+    if (navigator.canShare?.({ files: [file] })) {
+      try {
+        await navigator.share({ files: [file], title: "InHabituate backup" });
+        return;
+      } catch (e: any) {
+        if (e?.name === "AbortError") return;
+      }
+    }
+    const url = URL.createObjectURL(file);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setConfirmRestore(await file.text());
+  };
+
+  const doRestore = () => {
+    if (!confirmRestore) return;
+    try {
+      importBackup(confirmRestore);
+      refreshEverything();
+      toast({ title: "Restored", description: "Your habits and history were restored from the backup." });
+    } catch (e: any) {
+      toast({ title: "Couldn't restore", description: e?.message || "That file couldn't be read.", variant: "destructive" });
+    }
+    setConfirmRestore(null);
+  };
+
+  const doReset = () => {
+    resetData();
+    refreshEverything();
+    setConfirmReset(false);
+    toast({ title: "Started over", description: "Your starter habits are back and your history was cleared." });
+  };
 
   const { data: categories = [], isLoading: categoriesLoading } = useQuery<Category[]>({
     queryKey: ["/api/categories"],
   });
 
   const updateProfileMutation = useMutation({
-    mutationFn: async (data: { firstName?: string; lastName?: string; timezone?: string; profileImageUrl?: string }) => {
+    mutationFn: async (data: { firstName?: string; lastName?: string }) => {
       return apiRequest("PATCH", "/api/auth/profile", data);
     },
     onSuccess: () => {
@@ -114,26 +119,6 @@ export default function SettingsPage() {
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to update profile", variant: "destructive" });
-    },
-  });
-
-  const setPasswordMutation = useMutation({
-    mutationFn: async (data: { currentPassword?: string; newPassword: string }) => {
-      return apiRequest("POST", "/api/auth/set-password", data);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
-      toast({ title: "Success", description: "Password updated successfully" });
-    },
-    onError: (error: any) => {
-      toast({ 
-        title: "Error", 
-        description: error?.message || "Failed to update password", 
-        variant: "destructive" 
-      });
     },
   });
 
@@ -226,50 +211,12 @@ export default function SettingsPage() {
   };
 
   const handleSaveProfile = () => {
-    updateProfileMutation.mutate({
-      firstName,
-      lastName,
-      timezone,
-      profileImageUrl,
-    });
+    updateProfileMutation.mutate({ firstName, lastName });
   };
-
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      if (!file.type.startsWith("image/")) {
-        toast({ title: "Error", description: "Please select an image file", variant: "destructive" });
-        return;
-      }
-      if (file.size > 5 * 1024 * 1024) {
-        toast({ title: "Error", description: "Image must be less than 5MB", variant: "destructive" });
-        return;
-      }
-      await uploadFile(file);
-    }
-  };
-
-  const handleSetPassword = () => {
-    if (newPassword !== confirmPassword) {
-      toast({ title: "Error", description: "Passwords do not match", variant: "destructive" });
-      return;
-    }
-    if (newPassword.length < 6) {
-      toast({ title: "Error", description: "Password must be at least 6 characters", variant: "destructive" });
-      return;
-    }
-
-    setPasswordMutation.mutate({
-      currentPassword: user?.hasPassword ? currentPassword : undefined,
-      newPassword,
-    });
-  };
-
-  const hasPassword = user?.hasPassword === true;
 
   return (
     <div className="h-full overflow-auto">
-      <div className="max-w-4xl mx-auto px-6 py-8">
+      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-[calc(2rem+env(safe-area-inset-bottom))]">
         <h1 className="text-2xl font-semibold mb-8">Settings</h1>
 
       <div className="space-y-6">
@@ -278,7 +225,7 @@ export default function SettingsPage() {
             <div className="flex items-center justify-between gap-4">
               <div>
                 <CardTitle className="text-lg">Profile</CardTitle>
-                <CardDescription>Update your personal information</CardDescription>
+                <CardDescription>Your name is used for the greeting on the Overview</CardDescription>
               </div>
               <Button
                 onClick={handleSaveProfile}
@@ -297,60 +244,12 @@ export default function SettingsPage() {
           <CardContent className="space-y-6">
             {user ? (
               <>
-                <div className="flex items-center gap-6">
-                  <Avatar className="h-20 w-20">
-                    <AvatarImage src={profileImageUrl || undefined} alt={firstName || "User"} />
-                    <AvatarFallback className="text-xl">
-                      {firstName?.[0] ?? user.email?.[0] ?? "U"}
-                    </AvatarFallback>
-                  </Avatar>
-                  <div className="flex-1 space-y-2">
-                    <Label>Profile Image</Label>
-                    <div className="flex items-center gap-2">
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleFileChange}
-                        className="hidden"
-                        data-testid="input-profile-image-file"
-                      />
-                      <Button
-                        variant="outline"
-                        onClick={() => fileInputRef.current?.click()}
-                        disabled={isUploading}
-                        data-testid="button-upload-image"
-                      >
-                        {isUploading ? (
-                          <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                        ) : (
-                          <Upload className="h-4 w-4 mr-2" />
-                        )}
-                        {isUploading ? "Uploading..." : "Upload Image"}
-                      </Button>
-                      {profileImageUrl && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          onClick={() => setProfileImageUrl("")}
-                          data-testid="button-remove-image"
-                        >
-                          Remove
-                        </Button>
-                      )}
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Upload an image (max 5MB)
-                    </p>
-                  </div>
-                </div>
-
                 <div className="grid grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="first-name">First Name</Label>
                     <Input
                       id="first-name"
-                      placeholder="John"
+                      placeholder="First name"
                       value={firstName}
                       onChange={(e) => setFirstName(e.target.value)}
                       data-testid="input-first-name"
@@ -360,7 +259,7 @@ export default function SettingsPage() {
                     <Label htmlFor="last-name">Last Name</Label>
                     <Input
                       id="last-name"
-                      placeholder="Doe"
+                      placeholder="Last name"
                       value={lastName}
                       onChange={(e) => setLastName(e.target.value)}
                       data-testid="input-last-name"
@@ -368,120 +267,10 @@ export default function SettingsPage() {
                   </div>
                 </div>
 
-                <div className="space-y-2">
-                  <Label htmlFor="email">Email</Label>
-                  <Input
-                    id="email"
-                    value={user.email || ""}
-                    disabled
-                    className="bg-muted"
-                    data-testid="input-email"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <Label htmlFor="timezone">Timezone</Label>
-                  <Select value={timezone} onValueChange={setTimezone}>
-                    <SelectTrigger id="timezone" data-testid="select-timezone">
-                      <SelectValue placeholder="Select timezone" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {TIMEZONES.map((tz) => (
-                        <SelectItem key={tz.value} value={tz.value}>
-                          {tz.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
               </>
             ) : (
               <Skeleton className="h-48 w-full" />
             )}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-4">
-              <div>
-                <CardTitle className="text-lg">Password</CardTitle>
-                <CardDescription>
-                  {hasPassword ? "Change your password" : "Set a password for your account"}
-                </CardDescription>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {hasPassword && (
-              <div className="space-y-2">
-                <Label htmlFor="current-password">Current Password</Label>
-                <div className="relative">
-                  <Input
-                    id="current-password"
-                    type={showCurrentPassword ? "text" : "password"}
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Enter current password"
-                    data-testid="input-current-password"
-                  />
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="absolute right-0 top-0 h-full"
-                    onClick={() => setShowCurrentPassword(!showCurrentPassword)}
-                  >
-                    {showCurrentPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                  </Button>
-                </div>
-              </div>
-            )}
-            <div className="space-y-2">
-              <Label htmlFor="new-password">New Password</Label>
-              <div className="relative">
-                <Input
-                  id="new-password"
-                  type={showNewPassword ? "text" : "password"}
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  placeholder="Enter new password"
-                  data-testid="input-new-password"
-                />
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="absolute right-0 top-0 h-full"
-                  onClick={() => setShowNewPassword(!showNewPassword)}
-                >
-                  {showNewPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </Button>
-              </div>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="confirm-password">Confirm New Password</Label>
-              <Input
-                id="confirm-password"
-                type="password"
-                value={confirmPassword}
-                onChange={(e) => setConfirmPassword(e.target.value)}
-                placeholder="Confirm new password"
-                data-testid="input-confirm-password"
-              />
-            </div>
-            <Button
-              onClick={handleSetPassword}
-              disabled={setPasswordMutation.isPending || !newPassword || !confirmPassword}
-              data-testid="button-set-password"
-            >
-              {setPasswordMutation.isPending ? (
-                <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-              ) : (
-                <Key className="h-4 w-4 mr-2" />
-              )}
-              {hasPassword ? "Change Password" : "Set Password"}
-            </Button>
           </CardContent>
         </Card>
 
@@ -578,26 +367,6 @@ export default function SettingsPage() {
           <CardHeader>
             <div className="flex items-center justify-between gap-4">
               <div>
-                <CardTitle className="text-lg">Account</CardTitle>
-                <CardDescription>Manage your account</CardDescription>
-              </div>
-              <Button
-                variant="outline"
-                onClick={() => logout()}
-                disabled={isLoggingOut}
-                data-testid="button-settings-logout"
-              >
-                <LogOut className="h-4 w-4 mr-2" />
-                {isLoggingOut ? "Logging out..." : "Log Out"}
-              </Button>
-            </div>
-          </CardHeader>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center justify-between gap-4">
-              <div>
                 <CardTitle className="text-lg">Categories</CardTitle>
                 <CardDescription>Organize your habits with custom categories</CardDescription>
               </div>
@@ -634,7 +403,7 @@ export default function SettingsPage() {
                       style={{ backgroundColor: category.color }}
                     />
                     <span className="flex-1 font-medium">{category.name}</span>
-                    <div className="flex items-center gap-1 invisible group-hover:visible">
+                    <div className="flex items-center gap-1 md:invisible md:group-hover:visible">
                       <Button
                         variant="ghost"
                         size="icon"
@@ -659,6 +428,39 @@ export default function SettingsPage() {
             )}
           </CardContent>
         </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">Your Data</CardTitle>
+            <CardDescription>
+              Your habits are saved only on this phone. Download a backup now and then (for example to
+              iCloud Drive or Google Drive) so you don't lose your history if you change or reset your phone.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col sm:flex-row gap-3">
+            <Button onClick={handleDownloadBackup} data-testid="button-download-backup">
+              <Download className="h-4 w-4 mr-2" />
+              Download Backup
+            </Button>
+            <input
+              ref={restoreInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={handleRestoreFile}
+              data-testid="input-restore-file"
+            />
+            <Button variant="outline" onClick={() => restoreInputRef.current?.click()} data-testid="button-restore-backup">
+              <Upload className="h-4 w-4 mr-2" />
+              Restore From Backup
+            </Button>
+            <Button variant="ghost" className="text-destructive" onClick={() => setConfirmReset(true)} data-testid="button-reset-data">
+              <RotateCcw className="h-4 w-4 mr-2" />
+              Start Over
+            </Button>
+          </CardContent>
+        </Card>
+
       </div>
 
       <CategoryFormDialog
@@ -690,6 +492,43 @@ export default function SettingsPage() {
               data-testid="button-confirm-delete-category"
             >
               {deleteCategoryMutation.isPending ? "Deleting..." : "Delete"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={!!confirmRestore} onOpenChange={(open) => !open && setConfirmRestore(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Restore from backup?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Everything currently on this phone will be replaced by what's in the backup file. This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={doRestore} data-testid="button-confirm-restore">Restore</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmReset} onOpenChange={setConfirmReset}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Start over?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This deletes all your check-offs, habits and categories on this phone and puts the starter habits
+              back. Download a backup first if you might want them later. This can't be undone.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={doReset}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              data-testid="button-confirm-reset"
+            >
+              Delete Everything
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

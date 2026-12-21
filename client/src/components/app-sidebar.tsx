@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { Home, Calendar, CalendarDays, CalendarRange, Settings, LogOut } from "lucide-react";
+import { Home, Calendar, CalendarDays, CalendarRange, Settings } from "lucide-react";
 import {
   Sidebar,
   SidebarContent,
@@ -10,9 +10,9 @@ import {
   SidebarMenuItem,
   SidebarHeader,
   SidebarFooter,
+  useSidebar,
 } from "@/components/ui/sidebar";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
 import { CircularGradeChart } from "@/components/circular-grade-chart";
@@ -34,7 +34,8 @@ interface AppSidebarProps {
 
 export function AppSidebar({ overallPercentage = 0 }: AppSidebarProps) {
   const [location] = useLocation();
-  const { user, logout, isLoggingOut } = useAuth();
+  const { user } = useAuth();
+  const { setOpenMobile } = useSidebar();
   const { theme } = useTheme();
   const [effectiveTheme, setEffectiveTheme] = useState<"light" | "dark">("light");
 
@@ -72,7 +73,7 @@ export function AppSidebar({ overallPercentage = 0 }: AppSidebarProps) {
                 return (
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton asChild isActive={isActive}>
-                      <Link href={item.url} data-testid={`link-${item.title.toLowerCase().replace(" ", "-")}`}>
+                      <Link href={item.url} onClick={() => setOpenMobile(false)} data-testid={`link-${item.title.toLowerCase().replace(" ", "-")}`}>
                         <item.icon className="h-5 w-5" />
                         <span>{item.title}</span>
                       </Link>
@@ -84,34 +85,18 @@ export function AppSidebar({ overallPercentage = 0 }: AppSidebarProps) {
           </SidebarGroupContent>
         </SidebarGroup>
       </SidebarContent>
-      <SidebarFooter className="p-4 border-t border-sidebar-border">
-        {user && (
-          <div className="flex items-center gap-3">
-            <Avatar className="h-9 w-9">
-              <AvatarImage src={user.profileImageUrl ?? undefined} alt={user.firstName ?? "User"} />
-              <AvatarFallback>
-                {user.firstName?.[0] ?? user.email?.[0] ?? "U"}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate" data-testid="text-user-name">
-                {user.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : user.email}
-              </p>
-              <p className="text-xs text-muted-foreground truncate" data-testid="text-user-email">
-                {user.email}
-              </p>
-            </div>
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={() => logout()}
-              disabled={isLoggingOut}
-              data-testid="button-logout"
-            >
-              <LogOut className="h-4 w-4" />
-            </Button>
+      <SidebarFooter className="p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] border-t border-sidebar-border">
+        <Link href="/settings" onClick={() => setOpenMobile(false)} className="flex items-center gap-3">
+          <Avatar className="h-9 w-9">
+            <AvatarFallback>{user?.firstName?.[0] ?? "🙂"}</AvatarFallback>
+          </Avatar>
+          <div className="flex-1 min-w-0">
+            <p className="text-sm font-medium truncate" data-testid="text-user-name">
+              {user?.firstName ? `${user.firstName} ${user.lastName ?? ""}`.trim() : "Add your name"}
+            </p>
+            <p className="text-xs text-muted-foreground truncate">Saved on this device</p>
           </div>
-        )}
+        </Link>
       </SidebarFooter>
     </Sidebar>
   );

@@ -15,7 +15,7 @@ import { useYear } from "@/components/year-provider";
 import { formatDateKey, calculatePercentage } from "@/lib/gradeUtils";
 import { CheckCircle2, ArrowRight, Plus, Sparkles } from "lucide-react";
 import type { HabitWithCompletions, Category } from "@shared/schema";
-import type { User } from "@shared/models/auth";
+import type { User } from "@shared/schema";
 
 interface HabitTemplate {
   title: string;
@@ -223,8 +223,14 @@ export default function OverviewPage() {
     });
   };
 
-  const userName = userProfile?.firstName || "there";
-  const motivationalHeadline = motivationalHeadlines[headlineIndex](userName);
+  const userName = userProfile?.firstName?.trim() || "";
+  const motivationalHeadline = (() => {
+    const line = motivationalHeadlines[headlineIndex](userName || "\u0000");
+    if (userName) return line;
+    // No name set yet: drop the name from the greeting.
+    const plain = line.replace(/,\s*\u0000/, "").replace(/\u0000,\s*/, "");
+    return plain.charAt(0).toUpperCase() + plain.slice(1);
+  })();
 
   // Show onboarding for new users with no habits
   useEffect(() => {

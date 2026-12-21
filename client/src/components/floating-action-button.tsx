@@ -10,8 +10,11 @@ interface FloatingActionButtonProps {
 export function FloatingActionButton({ onClick, className }: FloatingActionButtonProps) {
   return (
     <div 
-      className="fixed bottom-6 right-6 z-[9999]"
-      style={{ position: 'fixed', bottom: '24px', right: '24px' }}
+      className="fixed z-[9999]"
+      style={{
+        bottom: "calc(24px + env(safe-area-inset-bottom))",
+        right: "calc(24px + env(safe-area-inset-right))",
+      }}
     >
       <Button
         size="icon"

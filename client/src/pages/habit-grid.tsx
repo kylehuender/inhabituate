@@ -17,7 +17,7 @@ import {
   getMonthName,
   applyCurve,
 } from "@/lib/gradeUtils";
-import type { User } from "@shared/models/auth";
+import type { User } from "@shared/schema";
 import { Edit2, Trash2, ChevronLeft, ChevronRight, MoreVertical, SkipForward } from "lucide-react";
 import {
   AlertDialog,
