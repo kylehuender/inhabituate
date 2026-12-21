@@ -10,6 +10,7 @@ import { YearProvider } from "@/components/year-provider";
 import { AddButton, TabBar } from "@/components/app-shell";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { useHabits } from "@/lib/useHabits";
+import { isPausedNow } from "@/lib/periods";
 import { openHabitEditor, requestDeleteHabit, useDeleteTarget, useHabitEditorTarget } from "@/lib/habitEditor";
 import {
   AlertDialog,
@@ -26,6 +27,9 @@ import TodayPage from "@/pages/today";
 import PeriodPage from "@/pages/period";
 import HabitDetailPage from "@/pages/habit-detail";
 import SettingsPage from "@/pages/settings";
+import ReorderPage from "@/pages/reorder";
+import ReviewPage from "@/pages/review";
+import { useAppBadge } from "@/lib/badge";
 
 // When the app comes back to the foreground on a new day, reload so
 // "today" and the grades are current.
@@ -58,7 +62,7 @@ function AddHabit() {
   const [open, setOpen] = useState(false);
   const { categories, createHabit } = useHabits();
 
-  if (location === "/settings" || location.startsWith("/habits/")) return null;
+  if (["/settings", "/review"].includes(location) || location.startsWith("/habits/") || location.startsWith("/reorder")) return null;
 
   const defaultType = location.startsWith("/weekly") ? "weekly" : location.startsWith("/monthly") ? "monthly" : "daily";
 
@@ -81,8 +85,9 @@ function AddHabit() {
 function HabitEditor() {
   const id = useHabitEditorTarget();
   const [location, navigate] = useLocation();
-  const { habits, categories, updateHabit, deleteHabit } = useHabits();
+  const { habits, categories, updateHabit, deleteHabit, pauseHabit } = useHabits();
   const habit = id ? habits.find((h) => h.id === id) ?? null : null;
+  const paused = habit ? isPausedNow(habit) : false;
   const close = () => openHabitEditor(null);
   const detailsHref = habit ? `/habits/${habit.id}` : undefined;
 
@@ -104,6 +109,12 @@ function HabitEditor() {
         })
       }
       detailsHref={location === detailsHref ? undefined : detailsHref}
+      paused={paused}
+      onPauseToggle={() => {
+        if (!habit) return;
+        pauseHabit(habit, !paused);
+        close();
+      }}
     />
   );
 }
@@ -139,6 +150,7 @@ function DeleteHabitConfirm() {
 
 function Shell() {
   useRefreshOnResume();
+  useAppBadge();
   return (
     <YearProvider>
       <ScrollToTopOnNavigate />
@@ -149,6 +161,9 @@ function Shell() {
         <Route path="/monthly">{() => <PeriodPage key="monthly" type="monthly" />}</Route>
         <Route path="/habits/:id">{(params) => <HabitDetailPage habitId={params.id} />}</Route>
         <Route path="/settings" component={SettingsPage} />
+        <Route path="/reorder">{() => <ReorderPage />}</Route>
+        <Route path="/reorder/:type">{(params) => <ReorderPage initial={params.type} />}</Route>
+        <Route path="/review" component={ReviewPage} />
         <Route component={NotFound} />
       </Switch>
       <AddHabit />

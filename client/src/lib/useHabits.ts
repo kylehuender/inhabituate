@@ -1,10 +1,19 @@
-import { useMemo } from "react";
+import { createElement, useMemo } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
-import type { Category, HabitType, HabitWithCompletions, SkippedPeriod, User } from "@shared/schema";
+import { ToastAction } from "@/components/ui/toast";
+import { dateKey, tapChanges } from "@/lib/periods";
+import type { Category, Habit, HabitCompletion, HabitType, HabitWithCompletions, SkippedPeriod, User } from "@shared/schema";
 
-export type HabitInput = { title: string; emoji: string; type: string; categoryId: string | null };
+export type HabitInput = {
+  title: string;
+  emoji: string;
+  type: string;
+  categoryId: string | null;
+  days?: number[] | null;
+  timesPerWeek?: number | null;
+};
 
 function refreshStats() {
   queryClient.invalidateQueries({ predicate: (q) => q.queryKey[0] === "/api/stats/overall" });
@@ -26,6 +35,7 @@ export function useHabits() {
   const categoriesQ = useQuery<Category[]>({ queryKey: ["/api/categories"] });
   const skippedQ = useQuery<SkippedPeriod[]>({ queryKey: ["/api/skipped-periods"] });
   const profileQ = useQuery<User>({ queryKey: ["/api/auth/user"] });
+  const notesQ = useQuery<Record<string, string>>({ queryKey: ["/api/notes"] });
 
   const habits = habitsQ.data ?? [];
   const profile = profileQ.data;
@@ -40,21 +50,24 @@ export function useHabits() {
     return m;
   }, [skippedQ.data]);
 
-  const toggle = useMutation({
-    mutationFn: (v: { habitId: string; date: string; completed: boolean }) => apiRequest("POST", "/api/completions", v),
-    onMutate: async ({ habitId, date, completed }) => {
+  // Add and remove check-offs for one habit (optimistic, so taps feel instant).
+  const setMarks = useMutation({
+    mutationFn: (v: { habitId: string; add: string[]; remove: string[] }) => apiRequest("POST", "/api/completions/batch", v),
+    onMutate: async ({ habitId, add, remove }) => {
       haptic();
       await queryClient.cancelQueries({ queryKey: ["/api/habits"] });
       const prev = queryClient.getQueryData<HabitWithCompletions[]>(["/api/habits"]);
+      const drop = new Set([...add, ...remove]);
       queryClient.setQueryData<HabitWithCompletions[]>(["/api/habits"], (old) =>
         old?.map((h) =>
           h.id !== habitId
             ? h
             : {
                 ...h,
-                completions: completed
-                  ? [...h.completions.filter((c) => c.date !== date), { id: `tmp-${date}`, habitId, date, completed: true }]
-                  : h.completions.filter((c) => c.date !== date),
+                completions: [
+                  ...h.completions.filter((c) => !drop.has(c.date)),
+                  ...add.map((date) => ({ id: `tmp-${date}`, habitId, date, completed: true })),
+                ],
               },
         ),
       );
@@ -98,14 +111,93 @@ export function useHabits() {
     onError: () => toast({ title: "Couldn't update habit", variant: "destructive" }),
   });
 
+  const restoreHabit = useMutation({
+    mutationFn: (removed: { habit: Habit; completions: HabitCompletion[] }) => apiRequest("POST", "/api/habits/restore", removed),
+    onSuccess: (_r, removed) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      refreshStats();
+      toast({ title: `${removed.habit.emoji} ${removed.habit.title} is back` });
+    },
+  });
+
   const deleteHabit = useMutation({
-    mutationFn: (id: string) => apiRequest("DELETE", `/api/habits/${id}`),
+    mutationFn: async (id: string) => (await apiRequest("DELETE", `/api/habits/${id}`)).json() as Promise<{ habit: Habit; completions: HabitCompletion[] }>,
+    onSuccess: (removed) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      refreshStats();
+      toast({
+        title: "Habit deleted",
+        description: `${removed.habit.emoji} ${removed.habit.title}`,
+        duration: 6000,
+        action: createElement(
+          ToastAction,
+          { altText: "Undo delete", onClick: () => restoreHabit.mutate(removed), "data-testid": "button-undo-delete" } as any,
+          "Undo",
+        ) as any,
+      });
+    },
+    onError: () => toast({ title: "Couldn't delete habit", variant: "destructive" }),
+  });
+
+  const setPauses = useMutation({
+    mutationFn: ({ id, pauses }: { id: string; pauses: Habit["pauses"] }) => apiRequest("PATCH", `/api/habits/${id}`, { pauses }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
       refreshStats();
-      toast({ title: "Habit deleted" });
     },
-    onError: () => toast({ title: "Couldn't delete habit", variant: "destructive" }),
+  });
+
+  /** Pause from today, or resume (the pause ends yesterday; a same-day pause is dropped). */
+  const pauseHabit = (habit: HabitWithCompletions, pause: boolean) => {
+    const today = dateKey(new Date());
+    const y = new Date();
+    y.setDate(y.getDate() - 1);
+    const yesterday = dateKey(y);
+    const pauses = [...(habit.pauses ?? [])];
+    if (pause) {
+      pauses.push({ from: today, to: null });
+    } else {
+      for (let i = pauses.length - 1; i >= 0; i--) {
+        const p = pauses[i];
+        if (p.to === null || p.to >= today) {
+          if (p.from >= today) pauses.splice(i, 1);
+          else pauses[i] = { ...p, to: yesterday };
+        }
+      }
+    }
+    setPauses.mutate(
+      { id: habit.id, pauses },
+      {
+        onSuccess: () =>
+          toast({
+            title: pause ? `${habit.emoji} ${habit.title} paused` : `${habit.emoji} ${habit.title} resumed`,
+            description: pause ? "It won't count toward your grades until you resume it." : "It counts toward your grades again from today.",
+          }),
+      },
+    );
+  };
+
+  const setNote = useMutation({
+    mutationFn: (v: { date: string; text: string }) => apiRequest("PUT", "/api/notes", v),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["/api/notes"] }),
+    onError: () => toast({ title: "Couldn't save the note", variant: "destructive" }),
+  });
+
+  const reorder = useMutation({
+    mutationFn: (ids: string[]) => apiRequest("POST", "/api/habits/reorder", { ids }),
+    onMutate: async (ids) => {
+      await queryClient.cancelQueries({ queryKey: ["/api/habits"] });
+      const prev = queryClient.getQueryData<HabitWithCompletions[]>(["/api/habits"]);
+      if (prev) {
+        const pos = new Map(ids.map((x, i) => [x, i]));
+        const listed = prev.filter((h) => pos.has(h.id)).sort((a, b) => pos.get(a.id)! - pos.get(b.id)!);
+        let li = 0;
+        queryClient.setQueryData(["/api/habits"], prev.map((h) => (pos.has(h.id) ? listed[li++] : h)));
+      }
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && queryClient.setQueryData(["/api/habits"], ctx.prev),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ["/api/habits"] }),
   });
 
   return {
@@ -115,10 +207,21 @@ export function useHabits() {
     profile,
     curve,
     skippedByType,
-    toggle: (habitId: string, date: string, completed: boolean) => toggle.mutate({ habitId, date, completed }),
+    /** Set one check-off on or off. */
+    toggle: (habitId: string, date: string, completed: boolean) =>
+      setMarks.mutate({ habitId, add: completed ? [date] : [], remove: completed ? [] : [date] }),
+    /** What tapping a habit does for a period (handles "N times a week"). */
+    tap: (habit: HabitWithCompletions, key: string) => {
+      const ch = tapChanges(habit, key);
+      if (ch.add.length || ch.remove.length) setMarks.mutate({ habitId: habit.id, ...ch });
+    },
     toggleSkip: (type: HabitType, dateKey: string) => toggleSkip.mutate({ type, dateKey }),
     createHabit,
     updateHabit,
     deleteHabit,
+    pauseHabit,
+    reorder,
+    notes: notesQ.data ?? {},
+    setNote,
   };
 }

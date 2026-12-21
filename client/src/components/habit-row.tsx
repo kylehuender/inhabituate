@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { openHabitEditor, requestDeleteHabit, setOpenRow, useOpenRow } from "@/lib/habitEditor";
 import { haptic } from "@/lib/useHabits";
 import type { HabitWithCompletions } from "@shared/schema";
+import type { Progress } from "@/lib/periods";
 
 /** Emoji on a tile tinted with the habit's category colour. */
 export function HabitIcon({ habit, size = 44 }: { habit: HabitWithCompletions; size?: number }) {
@@ -20,7 +21,33 @@ export function HabitIcon({ habit, size = 44 }: { habit: HabitWithCompletions; s
   );
 }
 
-export function CheckCircle({ checked, disabled }: { checked: boolean; disabled?: boolean }) {
+export function CheckCircle({ checked, disabled, progress }: { checked: boolean; disabled?: boolean; progress?: Progress }) {
+  if (!checked && progress && progress.target > 1) {
+    // "N times a week": a ring that fills as days are checked.
+    const r = 13;
+    const c = 2 * Math.PI * r;
+    return (
+      <span className="relative flex h-8 w-8 shrink-0 items-center justify-center" aria-hidden>
+        <svg viewBox="0 0 32 32" className="absolute inset-0 -rotate-90">
+          <circle cx="16" cy="16" r={r} fill="none" strokeWidth="3" className="stroke-muted-foreground/25" />
+          <circle
+            cx="16"
+            cy="16"
+            r={r}
+            fill="none"
+            strokeWidth="3"
+            strokeLinecap="round"
+            className="stroke-primary transition-[stroke-dashoffset] duration-300"
+            strokeDasharray={c}
+            strokeDashoffset={c * (1 - progress.count / progress.target)}
+          />
+        </svg>
+        <span className="tabular text-[11px] font-bold">
+          {progress.count}/{progress.target}
+        </span>
+      </span>
+    );
+  }
   return (
     <span
       className={cn(
@@ -201,6 +228,7 @@ export function HabitRow({
   meta,
   trailing,
   leaveOnCheck = false,
+  progress,
 }: {
   habit: HabitWithCompletions;
   checked: boolean;
@@ -209,6 +237,8 @@ export function HabitRow({
   meta?: ReactNode;
   trailing?: ReactNode;
   leaveOnCheck?: boolean;
+  /** For "N times a week" habits: shows N/target instead of a plain circle. */
+  progress?: Progress;
 }) {
   const [leaving, setLeaving] = useState(false);
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
@@ -290,17 +320,20 @@ export function HabitRow({
             <span className="line-clamp-2 text-[15px] font-semibold leading-snug">
               {habit.title}
             </span>
-            {(meta || habit.category) && (
+            {(meta || habit.category || (progress && progress.target > 1)) && (
               <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
                 {habit.category && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: habit.category.color }} />}
-                {meta ?? habit.category?.name}
+                {meta ??
+                (progress && progress.target > 1
+                  ? `${progress.count} of ${progress.target} days this week${habit.category ? ` · ${habit.category.name}` : ""}`
+                  : habit.category?.name)}
               </span>
             )}
           </span>
         </button>
         {trailing}
         <button type="button" tabIndex={-1} aria-hidden onClick={handle} className="pressable -mr-1 p-1">
-          <CheckCircle checked={shown} disabled={disabled} />
+          <CheckCircle checked={shown} disabled={disabled} progress={progress} />
         </button>
       </div>
     </div>

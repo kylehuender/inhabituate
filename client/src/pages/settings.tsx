@@ -1,5 +1,13 @@
 import { useState, useEffect, useRef } from "react";
-import { exportBackup, importBackup, resetData } from "@/lib/localApi";
+import { importBackup, resetData } from "@/lib/localApi";
+import { Link } from "wouter";
+import { downloadBackup, shareOrDownload } from "@/lib/files";
+import { buildSpreadsheet } from "@/lib/exportSheet";
+import { useHabits } from "@/lib/useHabits";
+import { useYear } from "@/components/year-provider";
+import { badgeSupported } from "@/lib/badge";
+import { isPausedNow } from "@/lib/periods";
+import { HabitIcon } from "@/components/habit-row";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,7 +22,7 @@ import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
-import { Plus, Pencil, Trash2, Download, Upload, RotateCcw, Sun, Moon, Smartphone, ChevronRight } from "lucide-react";
+import { Plus, Pencil, Trash2, Download, Upload, RotateCcw, Sun, Moon, Smartphone, ChevronRight, Sheet, Trophy, ArrowUpDown, BellRing } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/app-shell";
 import { cn } from "@/lib/utils";
 import { gradeHex } from "@/lib/gradeUtils";
@@ -47,6 +55,36 @@ export default function SettingsPage() {
   const [curveValue, setCurveValue] = useState(0);
 
   const restoreInputRef = useRef<HTMLInputElement>(null);
+  const { habits, skippedByType, notes, curve, profile, pauseHabit } = useHabits();
+  const { selectedYear } = useYear();
+  const pausedHabits = habits.filter((h) => isPausedNow(h));
+
+  const setProfile = (patch: Record<string, unknown>) =>
+    apiRequest("PATCH", "/api/auth/profile", patch).then(() => queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] }));
+
+  const handleBadgeChange = async (on: boolean) => {
+    if (on && typeof Notification !== "undefined" && Notification.permission !== "granted") {
+      // iPhone only shows icon badges for apps allowed to send notifications.
+      const result = await Notification.requestPermission().catch(() => "denied" as NotificationPermission);
+      if (result !== "granted") {
+        toast({
+          title: "Badge needs permission",
+          description: "Allow notifications for InHabituate in your phone's Settings, then try again.",
+          variant: "destructive",
+        });
+        return;
+      }
+    }
+    await setProfile({ badgeEnabled: on });
+  };
+
+  const handleExportSheet = async () => {
+    const file = buildSpreadsheet({ habits, skippedByType, notes, year: selectedYear, curve });
+    await shareOrDownload(file, `${selectedYear} habits`);
+  };
+
+  const appUrl = `${window.location.origin}${window.location.pathname}`;
+  const lastBackup = profile?.lastBackupAt ? new Date(profile.lastBackupAt) : null;
 
   useEffect(() => {
     if (user) {
@@ -62,24 +100,7 @@ export default function SettingsPage() {
   };
 
   const handleDownloadBackup = async () => {
-    const json = exportBackup();
-    const fileName = `inhabituate-backup-${new Date().toISOString().slice(0, 10)}.json`;
-    const file = new File([json], fileName, { type: "application/json" });
-    // On phones, the share sheet lets you save to Files / iCloud Drive / Google Drive.
-    if (navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({ files: [file], title: "InHabituate backup" });
-        return;
-      } catch (e: any) {
-        if (e?.name === "AbortError") return;
-      }
-    }
-    const url = URL.createObjectURL(file);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = fileName;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (await downloadBackup()) toast({ title: "Backup saved" });
   };
 
   const handleRestoreFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -321,6 +342,11 @@ export default function SettingsPage() {
               Grade scale
               <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" />
             </summary>
+            <p className="px-4 pb-3 text-xs leading-relaxed text-muted-foreground">
+              Grades count every day, week and month since you added a habit, except skipped ones, paused stretches
+              and days a habit isn't due. The day, week or month in progress only counts once you've finished it, so
+              it never drags your grade down early.
+            </p>
             <div className="grid grid-cols-4 gap-2 px-4 pb-4">
               {SCALE.map(([g, rule]) => (
                 <div key={g} className="rounded-xl bg-muted px-2 py-1.5 text-center">
@@ -331,6 +357,32 @@ export default function SettingsPage() {
             </div>
           </details>
         </Group>
+
+        <Group title="Your habits">
+          <LinkRow icon={Trophy} label="Year in review" href="/review" testId="link-review" />
+          <LinkRow icon={ArrowUpDown} label="Reorder habits" href="/reorder" testId="link-reorder" />
+        </Group>
+
+        {pausedHabits.length > 0 && (
+          <Group title="Paused" footer="Paused habits are hidden from your lists and don't count toward grades. Their history is kept.">
+            {pausedHabits.map((h) => (
+              <div key={h.id} className="flex min-h-[56px] items-center gap-3 pl-3 pr-2" data-testid={`paused-${h.id}`}>
+                <Link href={`/habits/${h.id}`} className="pressable flex min-w-0 flex-1 items-center gap-3">
+                  <HabitIcon habit={h} size={36} />
+                  <span className="truncate text-[15px]">{h.title}</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => pauseHabit(h, false)}
+                  className="pressable rounded-full bg-primary/10 px-3 py-1.5 text-sm font-semibold text-primary"
+                  data-testid={`button-resume-${h.id}`}
+                >
+                  Resume
+                </button>
+              </div>
+            ))}
+          </Group>
+        )}
 
         <Group title="Categories">
           {categoriesLoading ? (
@@ -356,10 +408,43 @@ export default function SettingsPage() {
         </Group>
 
         <Group
+          title="Reminders"
+          footer={
+            badgeSupported()
+              ? "Shows how many of today's daily habits are left on the app's Home Screen icon."
+              : "Icon badges work when InHabituate is added to your Home Screen (iPhone: iOS 16.4 or later)."
+          }
+        >
+          <Row label="Habits left on app icon">
+            <Switch checked={!!profile?.badgeEnabled} onCheckedChange={handleBadgeChange} disabled={!badgeSupported()} data-testid="switch-badge" />
+          </Row>
+          <details className="group" data-testid="reminder-howto">
+            <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-3 px-4 text-[15px]">
+              <BellRing className="h-[18px] w-[18px] text-primary" />
+              <span className="flex-1">Daily reminder (iPhone Shortcuts)</span>
+              <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" />
+            </summary>
+            <div className="space-y-2 px-4 pb-4 text-sm leading-relaxed text-muted-foreground">
+              <p>Web apps can't send their own timed reminders, but your iPhone can open InHabituate for you:</p>
+              <ol className="list-decimal space-y-1 pl-5">
+                <li>Open the <b className="text-foreground">Shortcuts</b> app and tap <b className="text-foreground">Automation</b>.</li>
+                <li>Tap <b className="text-foreground">+</b> (or New Automation), choose <b className="text-foreground">Time of Day</b>, pick a time like 8:00 PM, set it to <b className="text-foreground">Daily</b>, and choose <b className="text-foreground">Run Immediately</b>.</li>
+                <li>Tap <b className="text-foreground">Next</b>, then <b className="text-foreground">New Blank Automation</b>, and add the action <b className="text-foreground">Open URL</b>.</li>
+                <li>Paste <span className="break-all rounded bg-muted px-1 font-mono text-[12px] text-foreground">{appUrl}</span> and tap <b className="text-foreground">Done</b>.</li>
+              </ol>
+              <p>Prefer a nudge instead? Use the <b className="text-foreground">Show Notification</b> action instead of Open URL.</p>
+            </div>
+          </details>
+        </Group>
+
+        <Group
           title="Your data"
-          footer="Your habits are saved only on this phone. Download a backup now and then (to iCloud Drive, Google Drive or Files) so you can restore it on a new phone."
+          footer={`Your habits are saved only on this phone. Download a backup now and then (to iCloud Drive, Google Drive or Files) so you can restore it on a new phone. ${
+            lastBackup ? `Last backup: ${lastBackup.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.` : "No backup yet."
+          } The spreadsheet has Daily, Weekly and Monthly tabs like your original sheet; open it in Google Sheets or Excel.`}
         >
           <ActionRow icon={Download} label="Download backup" onClick={handleDownloadBackup} testId="button-download-backup" />
+          <ActionRow icon={Sheet} label={`Export ${selectedYear} to a spreadsheet`} onClick={handleExportSheet} testId="button-export-sheet" />
           <ActionRow icon={Upload} label="Restore from backup" onClick={() => restoreInputRef.current?.click()} testId="button-restore-backup" />
           <ActionRow icon={RotateCcw} label="Start over" onClick={() => setConfirmReset(true)} testId="button-reset-data" destructive />
           <input ref={restoreInputRef} type="file" accept="application/json,.json" className="hidden" onChange={handleRestoreFile} data-testid="input-restore-file" />
@@ -465,6 +550,16 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
       <span className="shrink-0 text-[15px]">{label}</span>
       {children}
     </label>
+  );
+}
+
+function LinkRow({ icon: Icon, label, href, testId }: { icon: React.ElementType; label: string; href: string; testId: string }) {
+  return (
+    <Link href={href} data-testid={testId} className="pressable flex min-h-[52px] w-full items-center gap-3 px-4 text-left text-[15px]">
+      <Icon className="h-[18px] w-[18px] text-primary" />
+      <span className="flex-1">{label}</span>
+      <ChevronRight className="h-4 w-4 text-muted-foreground" />
+    </Link>
   );
 }
 

@@ -15,6 +15,7 @@ import type {
   User,
 } from "@shared/schema";
 import { seedCategories, seedHabits } from "./seedHabits";
+import { dailyAverage } from "./periods";
 
 const STORAGE_KEY = "inhabituate-data-v1";
 const BACKUP_FORMAT = "inhabituate-backup";
@@ -29,6 +30,8 @@ export type LocalData = {
   /** Only completed entries are stored. */
   completions: HabitCompletion[];
   skipped: SkippedPeriod[];
+  /** A short note per day, keyed by YYYY-MM-DD. */
+  notes: Record<string, string>;
 };
 
 // ---------- helpers ----------
@@ -52,6 +55,10 @@ function emptyProfile(): Profile {
     curveEnabled: false,
     curveValue: 0,
     hasCompletedOnboarding: true,
+    lastBackupAt: null,
+    backupSnoozeUntil: null,
+    badgeEnabled: false,
+    startedAt: todayKey(),
   };
 }
 
@@ -63,15 +70,16 @@ function createSeedData(): LocalData {
     catIds.set(c.key, id);
     return { id, name: c.name, color: c.color };
   });
-  const habits: Habit[] = seedHabits.map((h) => ({
+  const habits: Habit[] = seedHabits.map((h, i) => ({
     id: uid(),
+    order: i,
     title: h.title,
     emoji: h.emoji,
     type: h.type,
     categoryId: catIds.get(h.category) ?? null,
     createdAt: start,
   }));
-  return { version: 1, profile: emptyProfile(), categories, habits, completions: [], skipped: [] };
+  return { version: 1, profile: emptyProfile(), categories, habits, completions: [], skipped: [], notes: {} };
 }
 
 // ---------- persistence ----------
@@ -102,13 +110,24 @@ function saveData(data: LocalData) {
 function normalize(input: any): LocalData {
   if (!input || typeof input !== "object") throw new Error("Not a backup file");
   const arr = (v: any) => (Array.isArray(v) ? v : []);
+  const habits: Habit[] = arr(input.habits);
+  const notes: Record<string, string> = {};
+  if (input.notes && typeof input.notes === "object") {
+    for (const [k, v] of Object.entries(input.notes)) if (typeof v === "string" && v.trim()) notes[k] = v;
+  }
+  const profile = { ...emptyProfile(), ...(input.profile ?? {}) };
+  if (!input.profile?.startedAt) {
+    // Older data: treat the earliest habit as the start.
+    profile.startedAt = habits.map((h) => h.createdAt).filter(Boolean).sort()[0] ?? todayKey();
+  }
   return {
     version: 1,
-    profile: { ...emptyProfile(), ...(input.profile ?? {}) },
+    profile,
     categories: arr(input.categories),
-    habits: arr(input.habits),
+    habits,
     completions: arr(input.completions).filter((c: HabitCompletion) => c.completed),
     skipped: arr(input.skipped),
+    notes,
   };
 }
 
@@ -166,7 +185,11 @@ function habitsView(data: LocalData): HabitWithCompletions[] {
     if (list) list.push(c);
     else byHabit.set(c.habitId, [c]);
   }
-  return data.habits.map((h) => ({
+  const sorted = data.habits
+    .map((h, i) => ({ h, i }))
+    .sort((a, b) => (a.h.order ?? a.i) - (b.h.order ?? b.i) || a.i - b.i)
+    .map((x) => x.h);
+  return sorted.map((h) => ({
     ...h,
     category: h.categoryId ? cats.get(h.categoryId) ?? null : null,
     completions: byHabit.get(h.id) ?? [],
@@ -181,6 +204,19 @@ function pickHabitFields(body: any): Partial<Habit> {
   if (typeof body?.emoji === "string") out.emoji = body.emoji;
   if (HABIT_TYPES.includes(body?.type)) out.type = body.type;
   if (body?.categoryId === null || typeof body?.categoryId === "string") out.categoryId = body.categoryId || null;
+  if (body && "days" in body) {
+    const days = Array.isArray(body.days) ? Array.from(new Set<number>(body.days.filter((d: any) => Number.isInteger(d) && d >= 1 && d <= 7))).sort() : [];
+    out.days = days.length && days.length < 7 ? days : null;
+  }
+  if (body && "timesPerWeek" in body) {
+    const n = Math.round(Number(body.timesPerWeek));
+    out.timesPerWeek = n >= 2 && n <= 7 ? n : null;
+  }
+  if (body && Array.isArray(body.pauses)) {
+    out.pauses = body.pauses
+      .filter((x: any) => typeof x?.from === "string" && (x.to === null || typeof x.to === "string"))
+      .map((x: any) => ({ from: x.from, to: x.to }));
+  }
   return out;
 }
 
@@ -190,43 +226,13 @@ function overallStats(data: LocalData, year: number) {
   const daily = habits.filter((h) => h.type === "daily");
   const empty = { percentage: 0, totalCompleted: 0, totalHabits: habits.length };
   if (daily.length === 0) return empty;
-
-  const today = new Date();
-  const todayStr = todayKey(today);
-  const end =
-    year === today.getFullYear() ? new Date(today.getFullYear(), today.getMonth(), today.getDate())
-    : year < today.getFullYear() ? new Date(year, 11, 31)
-    : null;
-  if (!end) return empty;
-
   const skipped = new Set(data.skipped.filter((s) => s.type === "daily").map((s) => s.dateKey));
-  const done = new Set(data.completions.map((c) => `${c.habitId}|${c.date}`));
-
-  let sum = 0;
-  let days = 0;
-  let totalCompleted = 0;
-  for (let d = new Date(year, 0, 1); d <= end; d.setDate(d.getDate() + 1)) {
-    const key = todayKey(d);
-    if (skipped.has(key)) continue;
-    let total = 0;
-    let completed = 0;
-    for (const h of daily) {
-      if ((h.createdAt || todayStr) > key) continue;
-      total++;
-      if (done.has(`${h.id}|${key}`)) completed++;
-    }
-    if (total > 0) {
-      sum += (completed / total) * 100;
-      totalCompleted += completed;
-      days++;
-    }
-  }
-
-  let percentage = days > 0 ? Math.round(sum / days) : 0;
+  const avg = dailyAverage(daily, new Date(year, 0, 1), new Date(year, 11, 31), skipped);
+  let percentage = avg.pct;
   if (data.profile.curveEnabled && data.profile.curveValue) {
     percentage = Math.min(100, Math.max(0, Math.round(percentage * (1 + data.profile.curveValue / 100))));
   }
-  return { percentage, totalCompleted, totalHabits: habits.length };
+  return { percentage, totalCompleted: avg.completed, totalHabits: habits.length };
 }
 
 function handle(method: string, url: URL, body: any): { status: number; json?: unknown } {
@@ -239,7 +245,17 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
   // --- profile ---
   if (path === "/api/auth/user" && method === "GET") return { status: 200, json: userView(data.profile) };
   if (path === "/api/auth/profile" && method === "PATCH") {
-    const allowed = ["firstName", "lastName", "timezone", "curveEnabled", "curveValue", "hasCompletedOnboarding"] as const;
+    const allowed = [
+      "firstName",
+      "lastName",
+      "timezone",
+      "curveEnabled",
+      "curveValue",
+      "hasCompletedOnboarding",
+      "lastBackupAt",
+      "backupSnoozeUntil",
+      "badgeEnabled",
+    ] as const;
     const profile = { ...data.profile };
     for (const k of allowed) if (body && k in body) (profile as any)[k] = body[k];
     saveData({ ...data, profile });
@@ -249,6 +265,27 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
   // --- habits ---
   if (resource === "habits") {
     if (!id && method === "GET") return { status: 200, json: habitsView(data) };
+    if (id === "reorder" && method === "POST") {
+      const ids: string[] = Array.isArray(body?.ids) ? body.ids : [];
+      const pos = new Map(ids.map((x, i) => [x, i]));
+      // Habits not in the list keep their place after the listed ones' slots.
+      const current = habitsView(data).map((h) => h.id);
+      const listed = current.filter((x) => pos.has(x)).sort((a, b) => pos.get(a)! - pos.get(b)!);
+      let li = 0;
+      const merged = current.map((x) => (pos.has(x) ? listed[li++] : x));
+      const order = new Map(merged.map((x, i) => [x, i]));
+      saveData({ ...data, habits: data.habits.map((h) => ({ ...h, order: order.get(h.id) ?? h.order })) });
+      return { status: 200, json: { ok: true } };
+    }
+    if (id === "restore" && method === "POST") {
+      const habit: Habit | undefined = body?.habit;
+      if (!habit?.id || !habit.title || !HABIT_TYPES.includes(habit.type)) throw new HttpError(400, "Invalid data");
+      if (data.habits.some((h) => h.id === habit.id)) return { status: 200, json: habit };
+      const comps: HabitCompletion[] = Array.isArray(body?.completions) ? body.completions.filter((c: HabitCompletion) => c.habitId === habit.id) : [];
+      const categoryId = habit.categoryId && data.categories.some((c) => c.id === habit.categoryId) ? habit.categoryId : null;
+      saveData({ ...data, habits: [...data.habits, { ...habit, categoryId }], completions: [...data.completions, ...comps] });
+      return { status: 201, json: habit };
+    }
     if (!id && method === "POST") {
       const fields = pickHabitFields(body);
       if (!fields.title || !fields.emoji || !fields.type) throw new HttpError(400, "Invalid data");
@@ -259,6 +296,9 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
         type: fields.type,
         categoryId: fields.categoryId ?? null,
         createdAt: todayKey(),
+        order: Math.max(-1, ...data.habits.map((h, i) => h.order ?? i)) + 1,
+        ...(fields.days !== undefined ? { days: fields.days } : {}),
+        ...(fields.timesPerWeek !== undefined ? { timesPerWeek: fields.timesPerWeek } : {}),
       };
       saveData({ ...data, habits: [...data.habits, habit] });
       return { status: 201, json: habit };
@@ -271,12 +311,14 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
       return { status: 200, json: updated };
     }
     if (method === "DELETE") {
+      const removed = { habit: existing, completions: data.completions.filter((c) => c.habitId === id) };
       saveData({
         ...data,
         habits: data.habits.filter((h) => h.id !== id),
         completions: data.completions.filter((c) => c.habitId !== id),
       });
-      return { status: 204 };
+      // Returned so the app can offer Undo.
+      return { status: 200, json: removed };
     }
   }
 
@@ -319,6 +361,29 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     const completion: HabitCompletion = { id: uid(), habitId, date, completed: !!completed };
     saveData({ ...data, completions: completed ? [...rest, completion] : rest });
     return { status: 200, json: completion };
+  }
+
+  if (path === "/api/completions/batch" && method === "POST") {
+    const { habitId } = body ?? {};
+    const add: string[] = Array.isArray(body?.add) ? body.add.filter((x: any) => typeof x === "string") : [];
+    const remove: string[] = Array.isArray(body?.remove) ? body.remove.filter((x: any) => typeof x === "string") : [];
+    if (!data.habits.some((h) => h.id === habitId)) throw new HttpError(404, "Habit not found");
+    const drop = new Set([...add, ...remove]);
+    const rest = data.completions.filter((c) => !(c.habitId === habitId && drop.has(c.date)));
+    saveData({ ...data, completions: [...rest, ...add.map((date) => ({ id: uid(), habitId, date, completed: true }))] });
+    return { status: 200, json: { ok: true } };
+  }
+
+  // --- notes ---
+  if (path === "/api/notes" && method === "GET") return { status: 200, json: data.notes };
+  if (path === "/api/notes" && method === "PUT") {
+    const { date, text } = body ?? {};
+    if (typeof date !== "string") throw new HttpError(400, "date is required");
+    const notes = { ...data.notes };
+    if (typeof text === "string" && text.trim()) notes[date] = text.trim().slice(0, 500);
+    else delete notes[date];
+    saveData({ ...data, notes });
+    return { status: 200, json: notes };
   }
 
   // --- skipped periods ---

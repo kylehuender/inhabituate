@@ -19,7 +19,17 @@ export type Habit = {
   categoryId: string | null;
   /** YYYY-MM-DD, the first day this habit counts toward grades */
   createdAt: string;
+  /** Position in lists (lower first). */
+  order?: number;
+  /** Daily habits: the weekdays it's due, 1 = Monday … 7 = Sunday. Missing or empty = every day. */
+  days?: number[] | null;
+  /** Weekly habits: how many different days a week it should be done. Missing = once. */
+  timesPerWeek?: number | null;
+  /** Paused stretches (YYYY-MM-DD, inclusive). `to: null` means still paused. */
+  pauses?: HabitPause[];
 };
+
+export type HabitPause = { from: string; to: string | null };
 
 export type InsertHabit = Omit<Habit, "id" | "createdAt">;
 
@@ -56,4 +66,12 @@ export type User = {
   curveValue: number;
   hasCompletedOnboarding: boolean;
   hasPassword: boolean;
+  /** ISO time of the last backup the user downloaded. */
+  lastBackupAt?: string | null;
+  /** Don't remind about backups before this ISO time. */
+  backupSnoozeUntil?: string | null;
+  /** Show the number of habits left today on the app icon. */
+  badgeEnabled?: boolean;
+  /** YYYY-MM-DD the app was first opened. */
+  startedAt?: string | null;
 };

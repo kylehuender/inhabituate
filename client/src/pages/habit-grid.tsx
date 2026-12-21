@@ -18,7 +18,9 @@ import {
   applyCurve,
 } from "@/lib/gradeUtils";
 import type { User } from "@shared/schema";
-import { habitYearStat, parseDateKey, periodFor, periodKeyFor, periodsInYear } from "@/lib/periods";
+import { habitYearStat, isDone, isScheduled, periodFor, periodsInYear } from "@/lib/periods";
+import { useHabits } from "@/lib/useHabits";
+import { openHabitEditor, requestDeleteHabit } from "@/lib/habitEditor";
 import { Edit2, Trash2, ChevronLeft, ChevronRight, MoreVertical, SkipForward } from "lucide-react";
 import {
   AlertDialog,
@@ -274,8 +276,8 @@ export default function HabitGridPage({ type, title, embedded = false }: HabitGr
   const isFutureYear = selectedYear > currentYear;
 
   // Helper to check if a column is on or after the habit was added
-  const isDateKeyAfterCreation = (dateKey: string, createdAt: string): boolean =>
-    dateKey >= periodKeyFor(type, parseDateKey(createdAt));
+  // Is the habit due in this column? (Added by then, not paused, on one of its days.)
+  const isDueIn = (habit: HabitWithCompletions, key: string): boolean => isScheduled(habit, key);
 
   // Calculate column stats (percentage for each date) - skip skipped columns
   const columnStats = useMemo(() => {
@@ -291,14 +293,9 @@ export default function HabitGridPage({ type, title, embedded = false }: HabitGr
       let total = 0;
 
       filteredHabits.forEach((habit) => {
-        const createdAt = habit.createdAt || todayKey;
-        if (!isDateKeyAfterCreation(col.key, createdAt)) return;
-        
+        if (!isDueIn(habit, col.key)) return;
         total++;
-        const completion = habit.completions.find((c) => c.date === col.key);
-        if (completion?.completed) {
-          completed++;
-        }
+        if (isDone(habit, col.key)) completed++;
       });
 
       stats[col.key] = { completed, total };
@@ -319,23 +316,17 @@ export default function HabitGridPage({ type, title, embedded = false }: HabitGr
 
   const getCompletionStatus = (habitId: string, dateKey: string): boolean => {
     const habit = filteredHabits.find((h) => h.id === habitId);
-    if (!habit) return false;
-    const completion = habit.completions.find((c) => c.date === dateKey);
-    return completion?.completed ?? false;
+    return habit ? isDone(habit, dateKey) : false;
   };
 
+  const { tap } = useHabits();
   const handleToggleCompletion = (habitId: string, dateKey: string) => {
-    const currentStatus = getCompletionStatus(habitId, dateKey);
-    toggleCompletionMutation.mutate({
-      habitId,
-      date: dateKey,
-      completed: !currentStatus,
-    });
+    const habit = filteredHabits.find((h) => h.id === habitId);
+    if (habit) tap(habit, dateKey);
   };
 
-  const handleEditHabit = (habit: Habit) => {
-    setEditingHabit(habit);
-  };
+  // Edit and delete use the app-wide sheet and confirmation (with Undo).
+  const handleEditHabit = (habit: Habit) => openHabitEditor(habit.id);
 
   const handleSubmitHabit = (data: { title: string; emoji: string; type: string; categoryId: string | null }) => {
     if (editingHabit) {
@@ -507,7 +498,7 @@ export default function HabitGridPage({ type, title, embedded = false }: HabitGr
                                       variant="ghost"
                                       size="sm"
                                       className="justify-start gap-2 text-destructive"
-                                      onClick={() => setDeletingHabit(habit)}
+                                      onClick={() => requestDeleteHabit(habit.id)}
                                       data-testid={`button-delete-habit-mobile-${habit.id}`}
                                     >
                                       <Trash2 className="h-4 w-4" />
@@ -531,7 +522,7 @@ export default function HabitGridPage({ type, title, embedded = false }: HabitGr
                                   variant="ghost"
                                   size="icon"
                                   className="h-6 w-6 text-destructive"
-                                  onClick={() => setDeletingHabit(habit)}
+                                  onClick={() => requestDeleteHabit(habit.id)}
                                   data-testid={`button-delete-habit-${habit.id}`}
                                 >
                                   <Trash2 className="h-3 w-3" />
@@ -541,7 +532,7 @@ export default function HabitGridPage({ type, title, embedded = false }: HabitGr
                           </td>
                           {columns.map((col) => {
                             const createdAt = habit.createdAt || todayKey;
-                            const habitExisted = isDateKeyAfterCreation(col.key, createdAt);
+                            const habitExisted = isDueIn(habit, col.key);
                             const isSkipped = skippedKeysSet.has(col.key);
                             const isCompleted = habitExisted && !isSkipped ? getCompletionStatus(habit.id, col.key) : false;
                             return (

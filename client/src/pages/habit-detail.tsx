@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ChevronLeft, ChevronRight, Flame, Pencil, SkipForward, Trophy, CheckCheck } from "lucide-react";
+import { ChevronLeft, ChevronRight, Flame, Pause, Pencil, Play, SkipForward, Trophy, CheckCheck } from "lucide-react";
 import { PageBody, PageHeader, SectionTitle, YearPill } from "@/components/app-shell";
 import { GradeRing } from "@/components/grade-ring";
 import { HabitIcon } from "@/components/habit-row";
@@ -15,8 +15,14 @@ import {
   dateKey,
   habitStreaks,
   habitYearStat,
+  isDone,
+  isPausedNow,
+  isScheduled,
   makeStat,
+  parseDateKey,
   periodFor,
+  progressIn,
+  scheduleLabel,
   periodsInYear,
   unitName,
   type Period,
@@ -30,7 +36,7 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
   const now = new Date();
   const [, navigate] = useLocation();
   const { selectedYear } = useYear();
-  const { habits, categories, curve, skippedByType, toggle, updateHabit, deleteHabit, isLoading } = useHabits();
+  const { habits, categories, curve, skippedByType, toggle, tap, updateHabit, deleteHabit, pauseHabit, isLoading } = useHabits();
   const [editing, setEditing] = useState(false);
 
   const habit = habits.find((h) => h.id === habitId);
@@ -58,6 +64,9 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
   const yearStat = habitYearStat(habit, selectedYear, skipped, curve, now);
   const streaks = habitStreaks(habit, skipped, now);
   const unit = (n: number) => unitName(habit.type, n);
+  const paused = isPausedNow(habit, now);
+  const openPause = habit.pauses?.find((p) => p.to === null || p.to >= dateKey(now));
+  const pausedSince = openPause ? parseDateKey(openPause.from).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : null;
 
   return (
     <>
@@ -86,6 +95,11 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
             </h1>
             <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs font-medium">
               <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground">{TYPE_LABEL[habit.type]}</span>
+              {scheduleLabel(habit) && (
+                <span className="rounded-full bg-muted px-2 py-0.5 text-muted-foreground" data-testid="text-schedule">
+                  {scheduleLabel(habit)}
+                </span>
+              )}
               {habit.category && (
                 <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5" style={{ backgroundColor: `${habit.category.color}1F`, color: habit.category.color }}>
                   <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: habit.category.color }} />
@@ -96,7 +110,35 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
           </div>
         </div>
 
-        <section className="mt-5 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-border/50">
+        {paused ? (
+          <div className="mt-4 flex items-center gap-3 rounded-2xl bg-amber-500/10 p-3.5 ring-1 ring-amber-500/25" data-testid="banner-paused">
+            <Pause className="h-5 w-5 shrink-0 text-amber-600" />
+            <p className="min-w-0 flex-1 text-sm">
+              <span className="font-semibold">Paused</span>
+              {pausedSince && <span className="text-muted-foreground"> since {pausedSince}</span>}
+              <span className="block text-xs text-muted-foreground">It's hidden from your lists and doesn't count toward grades.</span>
+            </p>
+            <button
+              type="button"
+              onClick={() => pauseHabit(habit, false)}
+              className="pressable inline-flex shrink-0 items-center gap-1 rounded-full bg-primary px-3 py-1.5 text-sm font-semibold text-primary-foreground"
+              data-testid="button-resume-habit"
+            >
+              <Play className="h-3.5 w-3.5" /> Resume
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => pauseHabit(habit, true)}
+            className="pressable mt-3 inline-flex items-center gap-1.5 text-[13px] font-medium text-muted-foreground"
+            data-testid="button-pause-habit"
+          >
+            <Pause className="h-3.5 w-3.5" /> Pause this habit
+          </button>
+        )}
+
+        <section className="mt-4 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-border/50">
           <div className="flex items-center gap-4">
             <GradeRing percentage={yearStat.pct} size={96} empty={yearStat.total === 0} />
             <div className="grid flex-1 grid-cols-1 gap-2.5">
@@ -118,7 +160,7 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
         ) : habit.type === "daily" ? (
           <DailyHistory habit={habit} year={selectedYear} skipped={skipped} now={now} onToggle={(k, v) => toggle(habit.id, k, v)} curve={curve} />
         ) : (
-          <PeriodHistory habit={habit} year={selectedYear} skipped={skipped} now={now} onToggle={(k, v) => toggle(habit.id, k, v)} />
+          <PeriodHistory habit={habit} year={selectedYear} skipped={skipped} now={now} onTap={(k) => tap(habit, k)} />
         )}
 
         <Legend />
@@ -132,6 +174,11 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
         habit={habit}
         isLoading={updateHabit.isPending}
         onDelete={() => deleteHabit.mutate(habit.id, { onSuccess: () => navigate(`/${habit.type}`) })}
+        paused={paused}
+        onPauseToggle={() => {
+          pauseHabit(habit, !paused);
+          setEditing(false);
+        }}
       />
 
     </>
@@ -152,11 +199,11 @@ function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; va
 
 type CellState = "done" | "missed" | "skipped" | "future" | "inactive";
 
-function cellState(habit: HabitWithCompletions, key: string, done: Set<string>, skipped: Set<string>, currentKey: string, startKey: string): CellState {
-  if (key < startKey) return "inactive";
+function cellState(habit: HabitWithCompletions, key: string, skipped: Set<string>, currentKey: string): CellState {
   if (key > currentKey) return "future";
+  if (!isScheduled(habit, key)) return "inactive";
   if (skipped.has(key)) return "skipped";
-  return done.has(key) ? "done" : "missed";
+  return isDone(habit, key) ? "done" : "missed";
 }
 
 function Cell({ state, label, isNow, onClick, size = 40 }: { state: CellState; label: string; isNow: boolean; onClick?: () => void; size?: number }) {
@@ -182,9 +229,6 @@ function Cell({ state, label, isNow, onClick, size = 40 }: { state: CellState; l
   );
 }
 
-function useDoneSet(habit: HabitWithCompletions) {
-  return useMemo(() => new Set(habit.completions.filter((c) => c.completed).map((c) => c.date)), [habit.completions]);
-}
 
 /** Month calendar (tap past days to fix them) plus a by-month summary. */
 function DailyHistory({
@@ -202,10 +246,8 @@ function DailyHistory({
   onToggle: (key: string, next: boolean) => void;
   curve: { enabled: boolean; value: number };
 }) {
-  const done = useDoneSet(habit);
   const [month, setMonth] = useState(() => (year === now.getFullYear() ? now.getMonth() : year < now.getFullYear() ? 11 : 0));
   const currentKey = dateKey(now);
-  const startKey = createdKey(habit);
 
   const first = new Date(year, month, 1);
   const lead = (first.getDay() + 6) % 7; // Monday first
@@ -218,7 +260,8 @@ function DailyHistory({
     const n = new Date(year, m + 1, 0).getDate();
     for (let d = 1; d <= n; d++) {
       const k = dateKey(new Date(year, m, d));
-      const st = cellState(habit, k, done, skipped, currentKey, startKey);
+      const st = cellState(habit, k, skipped, currentKey);
+      if (k === currentKey && st === "missed") continue; // today still in progress
       if (st === "done" || st === "missed") total++;
       if (st === "done") completed++;
     }
@@ -249,9 +292,9 @@ function DailyHistory({
               <Cell
                 key={k}
                 label={String(Number(k.slice(8)))}
-                state={cellState(habit, k, done, skipped, currentKey, startKey)}
+                state={cellState(habit, k, skipped, currentKey)}
                 isNow={k === currentKey}
-                onClick={() => onToggle(k, !done.has(k))}
+                onClick={() => onToggle(k, !isDone(habit, k))}
               />
             ) : (
               <span key={`e${i}`} />
@@ -285,18 +328,17 @@ function PeriodHistory({
   year,
   skipped,
   now,
-  onToggle,
+  onTap,
 }: {
   habit: HabitWithCompletions;
   year: number;
   skipped: Set<string>;
   now: Date;
-  onToggle: (key: string, next: boolean) => void;
+  onTap: (key: string) => void;
 }) {
-  const done = useDoneSet(habit);
   const periods: Period[] = periodsInYear(habit.type, year);
   const currentKey = periodFor(habit.type, now).key;
-  const startKey = createdKey(habit);
+  const target = habit.type === "weekly" ? progressIn(habit, currentKey).target : 1;
   return (
     <>
       <SectionTitle>{year} history</SectionTitle>
@@ -306,15 +348,25 @@ function PeriodHistory({
             <div key={p.key} className="flex flex-col items-center gap-1">
               <Cell
                 label={habit.type === "weekly" ? String(Number(p.key.slice(6))) : p.short}
-                state={cellState(habit, p.key, done, skipped, currentKey, startKey)}
+                state={cellState(habit, p.key, skipped, currentKey)}
                 isNow={p.key === currentKey}
-                onClick={() => onToggle(p.key, !done.has(p.key))}
+                onClick={() => onTap(p.key)}
                 size={habit.type === "weekly" ? 38 : 56}
               />
+              {target > 1 && p.key <= currentKey && isScheduled(habit, p.key) && (
+                <span className="tabular -mt-0.5 text-[9px] font-semibold text-muted-foreground">
+                  {progressIn(habit, p.key).count}/{target}
+                </span>
+              )}
             </div>
           ))}
         </div>
-        {habit.type === "weekly" && <p className="mt-3 text-center text-[11px] text-muted-foreground">Numbers are week numbers. Weeks run Monday to Sunday.</p>}
+        {habit.type === "weekly" && (
+          <p className="mt-3 text-center text-[11px] text-muted-foreground">
+            Numbers are week numbers. Weeks run Monday to Sunday.
+            {target > 1 && " Tap a past week to add a day; once it's complete, a tap clears it."}
+          </p>
+        )}
       </section>
     </>
   );

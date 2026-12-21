@@ -13,7 +13,11 @@ import { cn } from "@/lib/utils";
 import {
   createdKey,
   habitYearStat,
+  isDone,
+  isPausedIn,
+  isScheduled,
   makeStat,
+  progressIn,
   periodFor,
   periodFromKey,
   periodsInYear,
@@ -22,6 +26,7 @@ import {
   type Period,
 } from "@/lib/periods";
 import HabitGridPage from "@/pages/habit-grid";
+import { DayNote } from "@/components/day-note";
 import type { HabitType } from "@shared/schema";
 
 const TITLES: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
@@ -39,7 +44,7 @@ function defaultPeriod(type: HabitType, year: number, now: Date): Period {
 export default function PeriodPage({ type }: { type: HabitType }) {
   const now = new Date();
   const { selectedYear, setSelectedYear } = useYear();
-  const { habits, curve, skippedByType, toggle, toggleSkip, isLoading } = useHabits();
+  const { habits, curve, skippedByType, tap, toggleSkip, isLoading } = useHabits();
   const [view, setView] = useState<"list" | "grid">(() => (localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list"));
 
   const current = periodFor(type, now);
@@ -75,21 +80,23 @@ export default function PeriodPage({ type }: { type: HabitType }) {
 
   const list = useMemo(() => habits.filter((h) => h.type === type), [habits, type]);
   const skipped = skippedByType[type];
-  const doneSets = useMemo(
-    () => new Map(list.map((h) => [h.id, new Set(h.completions.filter((c) => c.completed).map((c) => c.date))])),
-    [list],
-  );
-  const starts = useMemo(() => new Map(list.map((h) => [h.id, createdKey(h)])), [list]);
-
   const statFor = (key: string) => {
     let total = 0;
     let completed = 0;
     for (const h of list) {
-      if (key < starts.get(h.id)!) continue;
+      if (!isScheduled(h, key)) continue;
       total++;
-      if (doneSets.get(h.id)!.has(key)) completed++;
+      if (isDone(h, key)) completed++;
     }
     return makeStat(completed, total, curve);
+  };
+
+  /** Why a habit isn't due in the selected period, if it isn't. */
+  const notDueReason = (h: (typeof list)[number]): string | null => {
+    if (isScheduled(h, sel.key)) return null;
+    if (sel.key < createdKey(h)) return `Added ${periodFromKey("daily", h.createdAt).label}`;
+    if (isPausedIn(h, sel)) return "Paused";
+    return `Not due on ${sel.start.toLocaleDateString(undefined, { weekday: "long" })}s`;
   };
 
   const periods = useMemo(() => periodsInYear(type, selectedYear), [type, selectedYear]);
@@ -219,6 +226,8 @@ export default function PeriodPage({ type }: { type: HabitType }) {
                 </div>
               </section>
 
+              {type === "daily" && !isFuture && <DayNote date={sel.key} className="mt-3" />}
+
               <SectionTitle right={`${selectedYear} grade`}>Habits</SectionTitle>
               {list.length === 0 ? (
                 <p className="rounded-2xl bg-card p-5 text-center text-sm text-muted-foreground ring-1 ring-border/50">
@@ -227,16 +236,17 @@ export default function PeriodPage({ type }: { type: HabitType }) {
               ) : (
                 <RowGroup>
                   {list.map((h) => {
-                    const notStarted = sel.key < starts.get(h.id)!;
+                    const reason = notDueReason(h);
                     const yearStat = habitYearStat(h, selectedYear, skipped, curve, now);
                     return (
                       <HabitRow
                         key={h.id}
                         habit={h}
-                        checked={doneSets.get(h.id)!.has(sel.key)}
-                        disabled={isFuture || notStarted}
-                        meta={notStarted ? `Added ${periodFromKey("daily", h.createdAt).label}` : undefined}
-                        onToggle={(next) => toggle(h.id, sel.key, next)}
+                        checked={isDone(h, sel.key)}
+                        disabled={isFuture || !!reason}
+                        meta={reason ?? undefined}
+                        progress={progressIn(h, sel.key)}
+                        onToggle={() => tap(h, sel.key)}
                         trailing={
                           <Link href={`/habits/${h.id}`} className="pressable rounded-full" aria-label={`${h.title} details`} data-testid={`link-habit-${h.id}`}>
                             <GradeChip percentage={yearStat.pct} empty={yearStat.total === 0} />
@@ -248,7 +258,12 @@ export default function PeriodPage({ type }: { type: HabitType }) {
                 </RowGroup>
               )}
               {list.length > 0 && (
-                <p className="mt-2 px-1 text-xs text-muted-foreground">Tap a habit to check it off. Tap its grade for history, editing and streaks.</p>
+                <p className="mt-2 px-1 text-xs text-muted-foreground">
+                  Tap a habit to check it off. Swipe left to edit or delete, right (or tap its grade) for stats.{" "}
+                  <Link href={`/reorder/${type}`} className="font-medium text-primary" data-testid="link-reorder-period">
+                    Reorder
+                  </Link>
+                </p>
               )}
             </>
           )}

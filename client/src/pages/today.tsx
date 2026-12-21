@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useLocation } from "wouter";
+import { Link, useLocation } from "wouter";
 import { ChevronDown, PartyPopper, Plus, Shuffle, SkipForward, Sparkles } from "lucide-react";
+import { DayNote } from "@/components/day-note";
+import { BackupReminder } from "@/components/backup-reminder";
 import { HABIT_SUGGESTIONS, categoryIdFor, shuffle, unusedSuggestions } from "@/lib/habitSuggestions";
 import { PageBody, PageHeader, SectionTitle } from "@/components/app-shell";
 import { GradeRing } from "@/components/grade-ring";
@@ -15,6 +17,8 @@ import {
   daysLeft,
   isActiveIn,
   isDone,
+  progressIn,
+  wouldComplete,
   periodFor,
   periodStat,
   shiftPeriod,
@@ -30,7 +34,7 @@ function greeting(now: Date, name?: string | null) {
 
 export default function TodayPage() {
   const now = new Date();
-  const { habits, profile, curve, skippedByType, toggle, toggleSkip, isLoading } = useHabits();
+  const { habits, profile, curve, skippedByType, tap, toggleSkip, isLoading } = useHabits();
 
   const { data: overall } = useQuery<{ percentage: number }>({
     queryKey: ["/api/stats/overall", now.getFullYear()],
@@ -99,12 +103,14 @@ export default function TodayPage() {
                     </>
                   )}
                 </div>
-                <div className="flex flex-col items-center gap-1.5">
+                <Link href="/review" className="pressable flex flex-col items-center gap-1.5" aria-label="Year in review" data-testid="link-year-review">
                   <GradeRing percentage={overall?.percentage ?? 0} empty={!hasYearData} size={84} onDark />
-                  <span className="text-[11px] font-medium text-white/75">{now.getFullYear()} grade</span>
-                </div>
+                  <span className="text-[11px] font-medium text-white/75">{now.getFullYear()} grade ›</span>
+                </Link>
               </div>
             </section>
+
+            <BackupReminder />
 
             <WeekStrip daily={byType.daily} curve={curve} skipped={skippedByType.daily} today={day} />
 
@@ -114,7 +120,7 @@ export default function TodayPage() {
               period={day}
               habits={daily}
               skipped={todaySkipped}
-              onToggle={(h, next) => toggle(h.id, day.key, next)}
+              onToggle={(h) => tap(h, day.key)}
               emptyText="No daily habits yet. Tap + to add one."
               celebration
               sectionId="today"
@@ -133,13 +139,15 @@ export default function TodayPage() {
               }
             />
 
+            <DayNote date={day.key} className="mt-3" />
+
             <ChecklistSection
               title="This week"
               subtitle={`${week.label} · ${daysLeft(week, now)} ${daysLeft(week, now) === 1 ? "day" : "days"} left`}
               period={week}
               habits={byType.weekly.filter((h) => isActiveIn(h, week.key))}
               skipped={skippedByType.weekly.has(week.key)}
-              onToggle={(h, next) => toggle(h.id, week.key, next)}
+              onToggle={(h) => tap(h, week.key)}
               sectionId="week"
             />
 
@@ -149,7 +157,7 @@ export default function TodayPage() {
               period={month}
               habits={byType.monthly.filter((h) => isActiveIn(h, month.key))}
               skipped={skippedByType.monthly.has(month.key)}
-              onToggle={(h, next) => toggle(h.id, month.key, next)}
+              onToggle={(h) => tap(h, month.key)}
               sectionId="month"
               defaultCollapsed
             />
@@ -260,7 +268,7 @@ function ChecklistSection({
   period: Period;
   habits: HabitWithCompletions[];
   skipped: boolean;
-  onToggle: (h: HabitWithCompletions, next: boolean) => void;
+  onToggle: (h: HabitWithCompletions) => void;
   emptyText?: string;
   celebration?: boolean;
   extra?: React.ReactNode;
@@ -314,7 +322,14 @@ function ChecklistSection({
       ) : (
         <RowGroup className={cn(skipped && "opacity-60")}>
           {todo.map((h) => (
-            <HabitRow key={h.id} habit={h} checked={false} leaveOnCheck onToggle={(next) => onToggle(h, next)} />
+            <HabitRow
+              key={h.id}
+              habit={h}
+              checked={false}
+              leaveOnCheck={wouldComplete(h, period.key)}
+              progress={progressIn(h, period.key)}
+              onToggle={() => onToggle(h)}
+            />
           ))}
         </RowGroup>
       )}
@@ -333,7 +348,7 @@ function ChecklistSection({
           {showDone && (
             <RowGroup className="animate-rise-in">
               {done.map((h) => (
-                <HabitRow key={h.id} habit={h} checked onToggle={(next) => onToggle(h, next)} />
+                <HabitRow key={h.id} habit={h} checked onToggle={() => onToggle(h)} />
               ))}
             </RowGroup>
           )}

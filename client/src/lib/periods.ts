@@ -164,6 +164,145 @@ export function daysLeft(p: Period, now = new Date()): number {
   return Math.round((startOfDay(p.end).getTime() - startOfDay(now).getTime()) / 86400000) + 1;
 }
 
+// ---------- schedules ----------
+
+type HabitLike = HabitWithCompletions;
+
+export function addDaysTo(d: Date, n: number): Date {
+  return addDays(d, n);
+}
+
+/** Every day key of a period. */
+export function daysOf(p: Period): string[] {
+  const out: string[] = [];
+  for (let d = startOfDay(p.start); d <= p.end; d = addDays(d, 1)) out.push(dateKey(d));
+  return out;
+}
+
+export function createdKey(habit: Pick<HabitLike, "type" | "createdAt">): string {
+  return periodKeyFor(habit.type, parseDateKey(habit.createdAt || dateKey(new Date())));
+}
+
+/** 1 = Monday … 7 = Sunday */
+export function isoWeekday(d: Date): number {
+  return d.getDay() || 7;
+}
+
+/** True if any day of the period falls in one of the habit's pauses. */
+export function isPausedIn(habit: Pick<HabitLike, "pauses">, p: Period): boolean {
+  if (!habit.pauses?.length) return false;
+  const from = dateKey(p.start);
+  const to = dateKey(p.end);
+  return habit.pauses.some((x) => x.from <= to && (x.to === null || x.to >= from));
+}
+
+/** True if the habit is paused right now. */
+export function isPausedNow(habit: Pick<HabitLike, "pauses">, now = new Date()): boolean {
+  const k = dateKey(now);
+  return !!habit.pauses?.some((x) => x.from <= k && (x.to === null || x.to >= k));
+}
+
+export function scheduledDays(habit: Pick<HabitLike, "type" | "days">): number[] | null {
+  if (habit.type !== "daily" || !habit.days?.length || habit.days.length >= 7) return null;
+  return habit.days;
+}
+
+/** Is the habit due in this period? (Added by then, not paused, and on one of its days.) */
+export function isScheduled(habit: Pick<HabitLike, "type" | "createdAt" | "pauses" | "days">, key: string): boolean {
+  if (key < createdKey(habit)) return false;
+  const p = periodFromKey(habit.type, key);
+  if (isPausedIn(habit, p)) return false;
+  const days = scheduledDays(habit);
+  if (days && !days.includes(isoWeekday(p.start))) return false;
+  return true;
+}
+
+/** Kept for older call sites: same as isScheduled. */
+export const isActiveIn = isScheduled;
+
+/** How many different days a week a weekly habit is due (1 for everything else). */
+export function weeklyTarget(habit: Pick<HabitLike, "type" | "timesPerWeek">): number {
+  if (habit.type !== "weekly") return 1;
+  return Math.min(7, Math.max(1, Math.round(habit.timesPerWeek || 1)));
+}
+
+const markCache = new WeakMap<object, Set<string>>();
+/** The keys the habit has been checked off for (days, weeks or months). */
+export function marks(habit: HabitLike): Set<string> {
+  let s = markCache.get(habit.completions);
+  if (!s) {
+    s = new Set(habit.completions.filter((c) => c.completed).map((c) => c.date));
+    markCache.set(habit.completions, s);
+  }
+  return s;
+}
+
+export type Progress = { count: number; target: number; done: boolean };
+
+/** How far along a habit is in one period. Weekly "N times" habits count checked days. */
+export function progressIn(habit: HabitLike, key: string): Progress {
+  const set = marks(habit);
+  const target = weeklyTarget(habit);
+  if (target <= 1) {
+    const done = set.has(key);
+    return { count: done ? 1 : 0, target: 1, done };
+  }
+  const p = periodFromKey("weekly", key);
+  const count = daysOf(p).filter((d) => set.has(d)).length;
+  // A whole-week check from before the habit had a target counts as done.
+  const done = count >= target || set.has(key);
+  return { count: done ? Math.max(count, target) : count, target, done };
+}
+
+export function isDone(habit: HabitLike, key: string): boolean {
+  return progressIn(habit, key).done;
+}
+
+/**
+ * The check-off changes a tap should make.
+ * Simple habits flip the period. Weekly "N times" habits mark today in the
+ * current week; in other weeks a tap adds a day until the target is met,
+ * then clears the week.
+ */
+export function tapChanges(habit: HabitLike, key: string, now = new Date()): { add: string[]; remove: string[] } {
+  const set = marks(habit);
+  if (weeklyTarget(habit) <= 1) return set.has(key) ? { add: [], remove: [key] } : { add: [key], remove: [] };
+  const p = periodFromKey("weekly", key);
+  const days = daysOf(p);
+  const today = dateKey(now);
+  if (days.includes(today)) {
+    return set.has(today) ? { add: [], remove: [today] } : { add: [today], remove: [] };
+  }
+  const prog = progressIn(habit, key);
+  if (prog.done) return { add: [], remove: [...days.filter((d) => set.has(d)), ...(set.has(key) ? [key] : [])] };
+  const next = days.find((d) => !set.has(d));
+  return next ? { add: [next], remove: [] } : { add: [], remove: [] };
+}
+
+const DAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+/** "Mon, Wed, Fri", "Weekdays", "3 times a week" — or null for the plain every-period schedule. */
+export function scheduleLabel(habit: Pick<HabitLike, "type" | "days" | "timesPerWeek">): string | null {
+  const days = scheduledDays(habit);
+  if (days) {
+    const k = days.join("");
+    if (k === "12345") return "Weekdays";
+    if (k === "67") return "Weekends";
+    return days.map((d) => DAY_SHORT[d - 1]).join(", ");
+  }
+  const t = weeklyTarget(habit);
+  return t > 1 ? `${t} times a week` : null;
+}
+
+/** Would tapping now finish the habit for this period? (Used to animate it away.) */
+export function wouldComplete(habit: HabitLike, key: string, now = new Date()): boolean {
+  const ch = tapChanges(habit, key, now);
+  if (!ch.add.length) return false;
+  const prog = progressIn(habit, key);
+  if (prog.target <= 1) return true;
+  return prog.count + ch.add.length - ch.remove.length >= prog.target;
+}
+
 // ---------- grades ----------
 
 export type Stat = { completed: number; total: number; pct: number };
@@ -173,19 +312,7 @@ export function makeStat(completed: number, total: number, curve?: { enabled: bo
   return { completed, total, pct: curve ? applyCurve(raw, curve.enabled, curve.value) : raw };
 }
 
-export function createdKey(habit: Pick<HabitWithCompletions, "type" | "createdAt">): string {
-  return periodKeyFor(habit.type, parseDateKey(habit.createdAt || dateKey(new Date())));
-}
-
-export function isActiveIn(habit: Pick<HabitWithCompletions, "type" | "createdAt">, key: string): boolean {
-  return key >= createdKey(habit);
-}
-
-export function isDone(habit: HabitWithCompletions, key: string): boolean {
-  return habit.completions.some((c) => c.date === key && c.completed);
-}
-
-/** Grade for one day/week/month across the given habits (all of one type). */
+/** Progress for one day/week/month across the given habits (all of one type). */
 export function periodStat(
   habits: HabitWithCompletions[],
   key: string,
@@ -194,14 +321,17 @@ export function periodStat(
   let total = 0;
   let completed = 0;
   for (const h of habits) {
-    if (!isActiveIn(h, key)) continue;
+    if (!isScheduled(h, key)) continue;
     total++;
     if (isDone(h, key)) completed++;
   }
   return makeStat(completed, total, curve);
 }
 
-/** A habit's grade for a year: every elapsed, non-skipped period since it was added. */
+/**
+ * A habit's grade for a year: every elapsed, due, non-skipped period since it
+ * was added. The period in progress only counts once it's done.
+ */
 export function habitYearStat(
   habit: HabitWithCompletions,
   year: number,
@@ -210,22 +340,58 @@ export function habitYearStat(
   now = new Date(),
 ): Stat {
   const current = periodKeyFor(habit.type, now);
-  const from = createdKey(habit);
-  const done = new Set(habit.completions.filter((c) => c.completed).map((c) => c.date));
   let total = 0;
   let completed = 0;
   for (const p of periodsInYear(habit.type, year)) {
     if (p.key > current) break;
-    if (p.key < from || skipped.has(p.key)) continue;
+    if (skipped.has(p.key) || !isScheduled(habit, p.key)) continue;
+    const done = isDone(habit, p.key);
+    if (p.key === current && !done) continue;
     total++;
-    if (done.has(p.key)) completed++;
+    if (done) completed++;
   }
   return makeStat(completed, total, curve);
 }
 
-/** Current and best run of completed periods (skipped periods don't break a streak). */
+/**
+ * Overall grade from daily habits: the average of each day's completion %.
+ * Today only counts once everything due today is done.
+ */
+export function dailyAverage(
+  daily: HabitWithCompletions[],
+  from: Date,
+  to: Date,
+  skipped: Set<string>,
+  now = new Date(),
+) {
+  const todayK = dateKey(now);
+  let sum = 0;
+  let days = 0;
+  let completedTotal = 0;
+  let perfectDays = 0;
+  for (let d = startOfDay(from); d <= to; d = addDays(d, 1)) {
+    const key = dateKey(d);
+    if (key > todayK) break;
+    if (skipped.has(key)) continue;
+    let total = 0;
+    let completed = 0;
+    for (const h of daily) {
+      if (!isScheduled(h, key)) continue;
+      total++;
+      if (marks(h).has(key)) completed++;
+    }
+    if (total === 0) continue;
+    completedTotal += completed;
+    if (key === todayK && completed < total) continue;
+    if (completed === total) perfectDays++;
+    sum += (completed / total) * 100;
+    days++;
+  }
+  return { pct: days ? Math.round(sum / days) : 0, days, completed: completedTotal, perfectDays };
+}
+
+/** Current and best run of completed periods. Skipped, paused and off days don't break a streak. */
 export function habitStreaks(habit: HabitWithCompletions, skipped: Set<string>, now = new Date()) {
-  const done = new Set(habit.completions.filter((c) => c.completed).map((c) => c.date));
   const from = createdKey(habit);
   const currentKey = periodKeyFor(habit.type, now);
   let p = periodFromKey(habit.type, from);
@@ -234,9 +400,9 @@ export function habitStreaks(habit: HabitWithCompletions, skipped: Set<string>, 
   let current = 0;
   let guard = 0;
   while (p.key <= currentKey && guard++ < 5000) {
-    if (skipped.has(p.key)) {
+    if (skipped.has(p.key) || !isScheduled(habit, p.key)) {
       // neither extends nor breaks
-    } else if (done.has(p.key)) {
+    } else if (isDone(habit, p.key)) {
       run++;
       best = Math.max(best, run);
     } else if (p.key !== currentKey) {

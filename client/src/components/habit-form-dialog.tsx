@@ -5,7 +5,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
-import { BarChart3, Shuffle, SmilePlus, Sparkles, Trash2 } from "lucide-react";
+import { BarChart3, Pause, Play, Shuffle, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { HABIT_SUGGESTIONS, categoryIdFor, shuffle, unusedSuggestions } from "@/lib/habitSuggestions";
 import { cn } from "@/lib/utils";
 import {
@@ -46,14 +46,20 @@ const habitFormSchema = z.object({
   emoji: z.string().min(1, "Please select an emoji"),
   type: z.enum(["daily", "weekly", "monthly"]),
   categoryId: z.string().nullable(),
+  days: z.array(z.number()).min(1, "Pick at least one day"),
+  timesPerWeek: z.number().min(1).max(7),
 });
 
 type HabitFormValues = z.infer<typeof habitFormSchema>;
+type HabitSubmit = Omit<HabitFormValues, "days" | "timesPerWeek"> & { days: number[] | null; timesPerWeek: number | null };
+const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
+const DAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
+const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 interface HabitFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  onSubmit: (data: HabitFormValues) => void;
+  onSubmit: (data: HabitSubmit) => void;
   categories: Category[];
   habit?: Habit | null;
   defaultType?: "daily" | "weekly" | "monthly";
@@ -62,6 +68,9 @@ interface HabitFormDialogProps {
   onDelete?: () => void;
   /** When editing: link to the habit's stats page. */
   detailsHref?: string;
+  /** When editing: pause or resume the habit. */
+  onPauseToggle?: () => void;
+  paused?: boolean;
 }
 
 export function HabitFormDialog({
@@ -74,6 +83,8 @@ export function HabitFormDialog({
   isLoading = false,
   onDelete,
   detailsHref,
+  onPauseToggle,
+  paused = false,
 }: HabitFormDialogProps) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const isEditing = !!habit;
@@ -88,6 +99,8 @@ export function HabitFormDialog({
       emoji: "",
       type: defaultType,
       categoryId: null,
+      days: ALL_DAYS,
+      timesPerWeek: 1,
     },
   });
 
@@ -102,6 +115,8 @@ export function HabitFormDialog({
           emoji: habit.emoji,
           type: habit.type,
           categoryId: habit.categoryId,
+          days: habit.days?.length ? habit.days : ALL_DAYS,
+          timesPerWeek: habit.timesPerWeek || 1,
         });
       } else {
         form.reset({
@@ -109,6 +124,8 @@ export function HabitFormDialog({
           emoji: "",
           type: defaultType,
           categoryId: null,
+          days: ALL_DAYS,
+          timesPerWeek: 1,
         });
       }
     }
@@ -119,7 +136,14 @@ export function HabitFormDialog({
   };
 
   const handleSubmit = (data: HabitFormValues) => {
-    onSubmit(data);
+    onSubmit({
+      title: data.title,
+      emoji: data.emoji,
+      type: data.type,
+      categoryId: data.categoryId,
+      days: data.type === "daily" && data.days.length < 7 ? [...data.days].sort() : null,
+      timesPerWeek: data.type === "weekly" && data.timesPerWeek > 1 ? data.timesPerWeek : null,
+    });
     if (!isLoading) {
       handleOpenChange(false);
     }
@@ -127,6 +151,9 @@ export function HabitFormDialog({
 
   const watchedType = form.watch("type");
   const watchedTitle = form.watch("title");
+  // Switching frequency hides past check-offs (they're stored per day, week or month).
+  const pastChecks = habit ? habits.find((h) => h.id === habit.id)?.completions.length ?? 0 : 0;
+  const typeChangeWarning = isEditing && habit && watchedType !== habit.type && pastChecks > 0;
   const ideas = useMemo(
     () => unusedSuggestions(shuffled, habits).filter((s) => s.type === watchedType).slice(0, 10),
     [shuffled, habits, watchedType],
@@ -302,6 +329,95 @@ export function HabitFormDialog({
               )}
             />
 
+            {typeChangeWarning && (
+              <p className="-mt-2 rounded-xl bg-amber-500/10 px-3 py-2.5 text-[13px] leading-snug text-amber-800 ring-1 ring-amber-500/25 dark:text-amber-300" data-testid="text-type-warning">
+                This habit has {pastChecks} past check-off{pastChecks === 1 ? "" : "s"}. Switching to {watchedType} hides them and starts its
+                history fresh. To keep them, add a new {watchedType} habit instead.
+              </p>
+            )}
+
+            {watchedType === "daily" && (
+              <FormField
+                control={form.control}
+                name="days"
+                render={({ field, fieldState }) => (
+                  <FormItem>
+                    <div className="flex items-center justify-between">
+                      <FormLabel className="text-[13px] text-muted-foreground">On these days</FormLabel>
+                      <button
+                        type="button"
+                        className="text-[13px] font-medium text-primary"
+                        onClick={() => field.onChange(field.value.length === 7 ? [1, 2, 3, 4, 5] : ALL_DAYS)}
+                      >
+                        {field.value.length === 7 ? "Weekdays only" : "Every day"}
+                      </button>
+                    </div>
+                    <div className="grid grid-cols-7 gap-1.5" data-testid="select-habit-days">
+                      {ALL_DAYS.map((d) => {
+                        const on = field.value.includes(d);
+                        return (
+                          <button
+                            key={d}
+                            type="button"
+                            aria-pressed={on}
+                            aria-label={DAY_NAMES[d - 1]}
+                            onClick={() => field.onChange(on ? field.value.filter((x) => x !== d) : [...field.value, d].sort())}
+                            className={cn(
+                              "pressable flex h-10 items-center justify-center rounded-xl text-sm font-semibold ring-1",
+                              on ? "bg-primary text-primary-foreground ring-primary" : "bg-card text-muted-foreground ring-border",
+                            )}
+                            data-testid={`day-${d}`}
+                          >
+                            {DAY_LETTERS[d - 1]}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    {fieldState.error && <p className="text-sm font-medium text-destructive">{fieldState.error.message}</p>}
+                  </FormItem>
+                )}
+              />
+            )}
+
+            {watchedType === "weekly" && (
+              <FormField
+                control={form.control}
+                name="timesPerWeek"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel className="text-[13px] text-muted-foreground">How many days a week</FormLabel>
+                    <div className="flex items-center justify-between rounded-2xl bg-card px-3 py-2 ring-1 ring-border">
+                      <button
+                        type="button"
+                        onClick={() => field.onChange(Math.max(1, field.value - 1))}
+                        disabled={field.value <= 1}
+                        className="pressable flex h-9 w-9 items-center justify-center rounded-full bg-muted text-lg font-semibold disabled:opacity-40"
+                        aria-label="Fewer"
+                      >
+                        −
+                      </button>
+                      <span className="text-[15px] font-semibold" data-testid="text-times-per-week">
+                        {field.value === 1 ? "Once a week" : `${field.value} times a week`}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => field.onChange(Math.min(7, field.value + 1))}
+                        disabled={field.value >= 7}
+                        className="pressable flex h-9 w-9 items-center justify-center rounded-full bg-muted text-lg font-semibold disabled:opacity-40"
+                        aria-label="More"
+                        data-testid="button-times-more"
+                      >
+                        +
+                      </button>
+                    </div>
+                    {field.value > 1 && (
+                      <p className="text-xs text-muted-foreground">Check it off on {field.value} different days to complete the week.</p>
+                    )}
+                  </FormItem>
+                )}
+              />
+            )}
+
             <FormField
               control={form.control}
               name="categoryId"
@@ -338,8 +454,8 @@ export function HabitFormDialog({
               {isLoading ? "Saving…" : isEditing ? "Save changes" : "Add habit"}
             </Button>
 
-            {isEditing && (onDelete || detailsHref) && (
-              <div className="flex items-center justify-between gap-3">
+            {isEditing && (onDelete || detailsHref || onPauseToggle) && (
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 {detailsHref ? (
                   <Link
                     href={detailsHref}
@@ -351,6 +467,17 @@ export function HabitFormDialog({
                   </Link>
                 ) : (
                   <span />
+                )}
+                {onPauseToggle && (
+                  <button
+                    type="button"
+                    onClick={onPauseToggle}
+                    className="pressable inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground"
+                    data-testid="button-pause-sheet"
+                  >
+                    {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
+                    {paused ? "Resume" : "Pause"}
+                  </button>
                 )}
                 {onDelete && (
                   <button

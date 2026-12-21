@@ -15,6 +15,12 @@ Five tabs along the bottom:
   button switches to the spreadsheet-style view.
 - **Habit page**: grade, current and best streak, a tappable calendar to fix past days, and a by-month chart.
 - **Settings**: name, light/dark theme, grade curve and scale, categories, and **Backup / Restore / Start Over**.
+- **Schedules**: daily habits can be due on chosen weekdays only; weekly habits can be "N times a week".
+- **Pause** a habit to stop it counting without losing its history; **Undo** after deleting.
+- **Swipe** a habit left to edit or delete, right for stats; **drag to reorder** (Settings → Reorder habits).
+- **Notes** on any day, a **Year in review** page, an optional **app-icon badge** with habits left today,
+  **backup reminders**, and **Export to spreadsheet** (an .xlsx with Daily/Weekly/Monthly tabs like the original sheet).
+- Grades skip the day/week/month still in progress until you finish it, so they don't drop early.
 
 Weeks run Monday to Sunday and are numbered like the international (ISO) calendar, so a week that
 spans New Year belongs to one year (for example, Jan 1–3, 2027 are in week 53 of 2026).
