@@ -10,7 +10,17 @@ import { YearProvider } from "@/components/year-provider";
 import { AddButton, TabBar } from "@/components/app-shell";
 import { HabitFormDialog } from "@/components/habit-form-dialog";
 import { useHabits } from "@/lib/useHabits";
-import { openHabitEditor, useHabitEditorTarget } from "@/lib/habitEditor";
+import { openHabitEditor, requestDeleteHabit, useDeleteTarget, useHabitEditorTarget } from "@/lib/habitEditor";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import NotFound from "@/pages/not-found";
 import TodayPage from "@/pages/today";
 import PeriodPage from "@/pages/period";
@@ -98,6 +108,35 @@ function HabitEditor() {
   );
 }
 
+/** Confirmation before deleting a habit from a swipe. */
+function DeleteHabitConfirm() {
+  const id = useDeleteTarget();
+  const { habits, deleteHabit } = useHabits();
+  const habit = id ? habits.find((h) => h.id === id) : undefined;
+  return (
+    <AlertDialog open={!!habit} onOpenChange={(o) => !o && requestDeleteHabit(null)}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            Delete “{habit?.emoji} {habit?.title}”?
+          </AlertDialogTitle>
+          <AlertDialogDescription>This removes the habit and all of its check-offs. It can't be undone.</AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel data-testid="button-cancel-delete">Cancel</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={() => habit && deleteHabit.mutate(habit.id)}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            data-testid="button-confirm-delete"
+          >
+            Delete
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 function Shell() {
   useRefreshOnResume();
   return (
@@ -114,6 +153,7 @@ function Shell() {
       </Switch>
       <AddHabit />
       <HabitEditor />
+      <DeleteHabitConfirm />
       <TabBar />
     </YearProvider>
   );

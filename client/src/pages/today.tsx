@@ -156,7 +156,7 @@ export default function TodayPage() {
 
             {habits.length > 0 && (
               <p className="mt-4 text-center text-[12px] text-muted-foreground" data-testid="text-edit-tip">
-                Tip: press and hold a habit to edit or delete it.
+                Tip: swipe a habit left to edit or delete it, or right for its stats.
               </p>
             )}
 

@@ -1,7 +1,8 @@
-import { useRef, useState, type ReactNode } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useLocation } from "wouter";
+import { BarChart3, Check, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { openHabitEditor } from "@/lib/habitEditor";
+import { openHabitEditor, requestDeleteHabit, setOpenRow, useOpenRow } from "@/lib/habitEditor";
 import { haptic } from "@/lib/useHabits";
 import type { HabitWithCompletions } from "@shared/schema";
 
@@ -34,50 +35,161 @@ export function CheckCircle({ checked, disabled }: { checked: boolean; disabled?
   );
 }
 
+const ACTION_W = 76;
+const LEFT_OPEN = -ACTION_W * 2; // swipe left: Edit + Delete
+const RIGHT_OPEN = ACTION_W; // swipe right: Stats
+
 /**
- * Press-and-hold detection that leaves taps and scrolling alone.
- * Returns props for the element and a check to call at the top of its click handler.
+ * Swipe and press-and-hold for a habit row.
+ * Swipe left reveals Edit and Delete, swipe right reveals Stats, and
+ * holding opens the edit sheet. Vertical drags are left to the page.
  */
-function useLongPress(onLongPress: () => void, ms = 500) {
-  const timer = useRef<number | null>(null);
-  const start = useRef<{ x: number; y: number } | null>(null);
-  const fired = useRef(false);
-  const cancel = () => {
-    if (timer.current) window.clearTimeout(timer.current);
-    timer.current = null;
+function useRowGestures(habitId: string) {
+  const openRow = useOpenRow();
+  const [offset, setOffset] = useState(0);
+  const [dragging, setDragging] = useState(false);
+  const g = useRef<{ x: number; y: number; base: number; mode: "pending" | "swipe" | "scroll" } | null>(null);
+  const hold = useRef<number | null>(null);
+  const suppressClick = useRef(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+
+  const snap = (to: number) => {
+    setOffset(to);
+    if (to !== 0) setOpenRow(habitId);
+    else if (openRow === habitId) setOpenRow(null);
   };
-  return {
-    props: {
-      onPointerDown: (e: React.PointerEvent) => {
-        fired.current = false;
-        start.current = { x: e.clientX, y: e.clientY };
-        cancel();
-        timer.current = window.setTimeout(() => {
-          fired.current = true;
+
+  // Another row opened, or an action ran: close this one.
+  useEffect(() => {
+    if (openRow !== habitId && offset !== 0 && !dragging) setOffset(0);
+  }, [openRow, habitId, offset, dragging]);
+
+  // A touch anywhere else closes an open row.
+  useEffect(() => {
+    if (offset === 0 || dragging) return;
+    const onDown = (e: PointerEvent) => {
+      if (!rowRef.current?.contains(e.target as Node)) snap(0);
+    };
+    document.addEventListener("pointerdown", onDown, true);
+    return () => document.removeEventListener("pointerdown", onDown, true);
+  });
+
+  const cancelHold = () => {
+    if (hold.current) window.clearTimeout(hold.current);
+    hold.current = null;
+  };
+
+  const props = {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === "mouse" && e.button !== 0) return;
+      g.current = { x: e.clientX, y: e.clientY, base: offset, mode: "pending" };
+      suppressClick.current = false;
+      cancelHold();
+      if (offset === 0) {
+        hold.current = window.setTimeout(() => {
+          hold.current = null;
+          if (g.current?.mode !== "pending") return;
+          suppressClick.current = true;
+          g.current = null;
           haptic();
-          onLongPress();
-        }, ms);
-      },
-      onPointerMove: (e: React.PointerEvent) => {
-        if (start.current && Math.hypot(e.clientX - start.current.x, e.clientY - start.current.y) > 10) cancel();
-      },
-      onPointerUp: cancel,
-      onPointerLeave: cancel,
-      onPointerCancel: cancel,
-      onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
+          openHabitEditor(habitId);
+        }, 500);
+      }
     },
-    /** True (once) if this click is the end of a long press and should be ignored. */
-    consumed: () => {
-      const f = fired.current;
-      fired.current = false;
-      return f;
+    onPointerMove: (e: React.PointerEvent) => {
+      const s = g.current;
+      if (!s) return;
+      const dx = e.clientX - s.x;
+      const dy = e.clientY - s.y;
+      if (s.mode === "pending") {
+        if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+          s.mode = "swipe";
+          cancelHold();
+          setDragging(true);
+          (e.currentTarget as HTMLElement).setPointerCapture?.(e.pointerId);
+        } else if (Math.abs(dy) > 8) {
+          s.mode = "scroll";
+          cancelHold();
+        }
+      }
+      if (s.mode === "swipe") {
+        let next = s.base + dx;
+        // Rubber-band past the buttons.
+        if (next < LEFT_OPEN) next = LEFT_OPEN + (next - LEFT_OPEN) / 3;
+        if (next > RIGHT_OPEN) next = RIGHT_OPEN + (next - RIGHT_OPEN) / 3;
+        setOffset(next);
+      }
     },
+    onPointerUp: (e: React.PointerEvent) => {
+      cancelHold();
+      const s = g.current;
+      g.current = null;
+      if (s?.mode !== "swipe") return;
+      suppressClick.current = true;
+      setDragging(false);
+      const moved = e.clientX - s.x;
+      const cur = s.base + moved;
+      if (cur < LEFT_OPEN / 2 || (moved < -40 && s.base === 0)) snap(LEFT_OPEN);
+      else if (cur > RIGHT_OPEN / 2 || (moved > 40 && s.base === 0)) snap(RIGHT_OPEN);
+      else snap(0);
+    },
+    onPointerCancel: () => {
+      cancelHold();
+      if (g.current?.mode === "swipe") {
+        setDragging(false);
+        snap(g.current.base);
+      }
+      g.current = null;
+    },
+    onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   };
+
+  /** Call at the start of a tap: true if the tap should be ignored. */
+  const swallowTap = () => {
+    if (suppressClick.current) {
+      suppressClick.current = false;
+      return true;
+    }
+    if (offset !== 0) {
+      snap(0);
+      return true;
+    }
+    return false;
+  };
+
+  return { rowRef, props, offset, dragging, swallowTap, close: () => snap(0) };
+}
+
+function SwipeAction({
+  label,
+  icon,
+  className,
+  onClick,
+  testId,
+}: {
+  label: string;
+  icon: ReactNode;
+  className: string;
+  onClick: () => void;
+  testId: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn("flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold text-white", className)}
+      style={{ width: ACTION_W }}
+      data-testid={testId}
+    >
+      {icon}
+      {label}
+    </button>
+  );
 }
 
 /**
- * One habit in a checklist. Tapping the row toggles it; pressing and
- * holding opens its edit sheet.
+ * One habit in a checklist. Tapping the row toggles it. Swipe left for
+ * Edit and Delete, right for Stats, or press and hold to edit.
  * `leaveOnCheck` plays a short slide-away before reporting the check
  * (used on Today, where done habits disappear).
  */
@@ -100,11 +212,11 @@ export function HabitRow({
 }) {
   const [leaving, setLeaving] = useState(false);
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
+  const [, navigate] = useLocation();
   const shown = optimistic ?? checked;
-  const hold = useLongPress(() => openHabitEditor(habit.id));
+  const gest = useRowGestures(habit.id);
 
   const handle = () => {
-    if (hold.consumed()) return;
     if (disabled || leaving) return;
     const next = !checked;
     if (leaveOnCheck && next) {
@@ -117,37 +229,80 @@ export function HabitRow({
   };
 
   return (
-    <div
-      {...hold.props}
-      className={cn("flex select-none items-center gap-3 px-3.5 py-2.5 [-webkit-touch-callout:none]", leaving && "animate-row-leave", disabled && "opacity-45")}
-      data-testid={`habit-item-${habit.id}`}
-    >
-      <button
-        type="button"
-        role="checkbox"
-        aria-checked={shown}
-        aria-disabled={disabled}
-        onClick={handle}
-        className="pressable flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-left"
-        data-testid={`checkbox-habit-${habit.id}`}
+    <div ref={gest.rowRef} className={cn("relative overflow-hidden", leaving && "animate-row-leave")} data-testid={`habit-item-${habit.id}`}>
+      {gest.offset !== 0 && (
+        <div className="absolute inset-0 flex justify-between" aria-hidden={gest.offset === 0}>
+          <SwipeAction
+            label="Stats"
+            icon={<BarChart3 className="h-5 w-5" />}
+            className="bg-primary"
+            onClick={() => {
+              gest.close();
+              navigate(`/habits/${habit.id}`);
+            }}
+            testId={`swipe-stats-${habit.id}`}
+          />
+          <div className="flex">
+            <SwipeAction
+              label="Edit"
+              icon={<Pencil className="h-5 w-5" />}
+              className="bg-slate-500"
+              onClick={() => openHabitEditor(habit.id)}
+              testId={`swipe-edit-${habit.id}`}
+            />
+            <SwipeAction
+              label="Delete"
+              icon={<Trash2 className="h-5 w-5" />}
+              className="bg-destructive"
+              onClick={() => requestDeleteHabit(habit.id)}
+              testId={`swipe-delete-${habit.id}`}
+            />
+          </div>
+        </div>
+      )}
+      <div
+        {...gest.props}
+        onClickCapture={(e) => {
+          // A tap that ends a swipe or hold, or closes an open row, does nothing else.
+          if (gest.swallowTap()) {
+            e.preventDefault();
+            e.stopPropagation();
+          }
+        }}
+        className={cn(
+          "relative flex select-none items-center gap-3 bg-card px-3.5 py-2.5 [-webkit-touch-callout:none] [touch-action:pan-y]",
+          !gest.dragging && "transition-transform duration-200 ease-out",
+          disabled && "[&>*]:opacity-45",
+        )}
+        style={{ transform: gest.offset ? `translateX(${gest.offset}px)` : undefined }}
       >
-        <HabitIcon habit={habit} />
-        <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 text-[15px] font-semibold leading-snug">
-            {habit.title}
-          </span>
-          {(meta || habit.category) && (
-            <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-              {habit.category && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: habit.category.color }} />}
-              {meta ?? habit.category?.name}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={shown}
+          aria-disabled={disabled}
+          onClick={handle}
+          className="pressable flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-left"
+          data-testid={`checkbox-habit-${habit.id}`}
+        >
+          <HabitIcon habit={habit} />
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-2 text-[15px] font-semibold leading-snug">
+              {habit.title}
             </span>
-          )}
-        </span>
-      </button>
-      {trailing}
-      <button type="button" tabIndex={-1} aria-hidden onClick={handle} className="pressable -mr-1 p-1">
-        <CheckCircle checked={shown} disabled={disabled} />
-      </button>
+            {(meta || habit.category) && (
+              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                {habit.category && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: habit.category.color }} />}
+                {meta ?? habit.category?.name}
+              </span>
+            )}
+          </span>
+        </button>
+        {trailing}
+        <button type="button" tabIndex={-1} aria-hidden onClick={handle} className="pressable -mr-1 p-1">
+          <CheckCircle checked={shown} disabled={disabled} />
+        </button>
+      </div>
     </div>
   );
 }
