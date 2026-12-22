@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, LayoutGrid, List, SkipForward } from "lucide
 import { PageBody, PageHeader, SectionTitle, YearPill } from "@/components/app-shell";
 import { GradeChip, GradeRing } from "@/components/grade-ring";
 import { HabitRow, RowGroup } from "@/components/habit-row";
+import { routineOrder } from "@/lib/routines";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useYear } from "@/components/year-provider";
 import { useHabits } from "@/lib/useHabits";
@@ -79,7 +80,7 @@ export default function PeriodPage({ type }: { type: HabitType }) {
     }
   };
 
-  const list = useMemo(() => habits.filter((h) => h.type === type), [habits, type]);
+  const list = useMemo(() => routineOrder(habits.filter((h) => h.type === type), habits), [habits, type]);
   const skipped = skippedByType[type];
   const statFor = (key: string) => {
     let total = 0;

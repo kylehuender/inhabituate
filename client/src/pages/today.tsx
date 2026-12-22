@@ -4,7 +4,7 @@ import { ShareWeekButton } from "@/components/share-week";
 import { AiLetterCard } from "@/components/ai-coach";
 import { TimerBanner } from "@/components/amount-sheet";
 import { useCoach } from "@/lib/useCoach";
-import { currentTimeOfDay, groupByTime, stackOrder } from "@/lib/routines";
+import { currentTimeOfDay, groupByTime, routineOrder } from "@/lib/routines";
 import { confetti } from "@/lib/confetti";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
@@ -309,11 +309,11 @@ function ChecklistSection({
   };
 
   const { missed, focus } = useCoach();
-  const rank = (h: HabitWithCompletions) => (focus?.id === h.id ? 0 : missed.has(h.id) ? 1 : 2);
   const { markMissed } = useHabits();
-  const given = habits.filter((h) => !isDone(h, period.key) && isMissedOn(h, period.key));
-  const todo = stackOrder(habits.filter((h) => !isDone(h, period.key) && !isMissedOn(h, period.key)).sort((a, b) => rank(a) - rank(b)));
-  const groups = period.type === "daily" ? groupByTime(todo) : null;
+  const given = routineOrder(habits.filter((h) => !isDone(h, period.key) && isMissedOn(h, period.key)), habits);
+  // Routine order: time of day, then your order, with stacked habits after their anchor.
+  const todo = routineOrder(habits.filter((h) => !isDone(h, period.key) && !isMissedOn(h, period.key)), habits);
+  const groups = period.type === "daily" ? groupByTime(todo, habits) : null;
   const nowPart = currentTimeOfDay();
   const byId = new Map(habits.map((h) => [h.id, h]));
 
@@ -323,7 +323,7 @@ function ChecklistSection({
     if (celebration && prevLeft.current > 0 && todo.length === 0 && given.length === 0 && habits.length > 0 && !skipped) confetti();
     prevLeft.current = todo.length;
   }, [todo.length, given.length, celebration, habits.length, skipped]);
-  const done = habits.filter((h) => isDone(h, period.key));
+  const done = routineOrder(habits.filter((h) => isDone(h, period.key)), habits);
   if (habits.length === 0 && !emptyText) return null;
 
   return (
