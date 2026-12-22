@@ -28,6 +28,7 @@ import {
   scheduleLabel,
   periodsInYear,
   amountOn,
+  isMissedOn,
   unitName,
   type Period,
 } from "@/lib/periods";
@@ -343,7 +344,7 @@ function DailyHistory({
     for (let d = 1; d <= n; d++) {
       const k = dateKey(new Date(year, m, d));
       const st = cellState(habit, k, skipped, currentKey);
-      if (k === currentKey && st === "missed") continue; // today still in progress
+      if (k === currentKey && st === "missed" && !isMissedOn(habit, k)) continue; // today still in progress
       if (st === "done" || st === "missed") total++;
       if (st === "done") completed++;
     }

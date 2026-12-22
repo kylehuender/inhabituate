@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useHabits } from "./useHabits";
-import { dateKey, isDone, isScheduled } from "./periods";
+import { dateKey, isDone, isMissedOn, isScheduled } from "./periods";
 
 type BadgeNavigator = Navigator & {
   setAppBadge?: (n?: number) => Promise<void>;
@@ -16,7 +16,7 @@ export function useAppBadge() {
   const today = dateKey(new Date());
   const left = skippedByType.daily.has(today)
     ? 0
-    : habits.filter((h) => h.type === "daily" && isScheduled(h, today) && !isDone(h, today)).length;
+    : habits.filter((h) => h.type === "daily" && isScheduled(h, today) && !isDone(h, today) && !isMissedOn(h, today)).length;
 
   useEffect(() => {
     const nav = navigator as BadgeNavigator;

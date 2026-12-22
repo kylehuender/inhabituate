@@ -277,6 +277,24 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
   // --- habits ---
   if (resource === "habits") {
     if (!id && method === "GET") return { status: 200, json: habitsView(data) };
+    if (id === "miss" && method === "POST") {
+      const { habitId, key, missed } = body ?? {};
+      const habit = data.habits.find((h) => h.id === habitId);
+      if (!habit) throw new HttpError(404, "Habit not found");
+      if (typeof key !== "string") throw new HttpError(400, "key is required");
+      const set = new Set(habit.missedOn ?? []);
+      if (missed) set.add(key);
+      else set.delete(key);
+      const updated = { ...habit, missedOn: Array.from(set).sort() };
+      saveData({
+        ...data,
+        habits: data.habits.map((h) => (h.id === habitId ? updated : h)),
+        // A period marked as not happening can't also be checked off.
+        completions: missed ? data.completions.filter((c) => !(c.habitId === habitId && c.date === key)) : data.completions,
+      });
+      return { status: 200, json: updated };
+    }
+
     if (id === "reorder" && method === "POST") {
       const ids: string[] = Array.isArray(body?.ids) ? body.ids : [];
       const pos = new Map(ids.map((x, i) => [x, i]));

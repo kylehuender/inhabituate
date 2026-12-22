@@ -217,6 +217,11 @@ export function isScheduled(habit: Pick<HabitLike, "type" | "createdAt" | "pause
   return true;
 }
 
+/** Marked as not happening this period (e.g. "had a drink on a no-alcohol day"): a miss that counts now. */
+export function isMissedOn(habit: Pick<HabitLike, "missedOn">, key: string): boolean {
+  return !!habit.missedOn?.includes(key);
+}
+
 /** Kept for older call sites: same as isScheduled. */
 export const isActiveIn = isScheduled;
 
@@ -365,7 +370,7 @@ export function habitYearStat(
     if (p.key > current) break;
     if (skipped.has(p.key) || !isScheduled(habit, p.key)) continue;
     const done = isDone(habit, p.key);
-    if (p.key === current && !done) continue;
+    if (p.key === current && !done && !isMissedOn(habit, p.key)) continue;
     total++;
     if (done) completed++;
   }
@@ -374,7 +379,7 @@ export function habitYearStat(
 
 /**
  * Overall grade from daily habits: the average of each day's completion %.
- * Today only counts once everything due today is done.
+ * Today only counts once everything due today is done (or marked as not happening).
  */
 export function dailyAverage(
   daily: HabitWithCompletions[],
@@ -394,14 +399,17 @@ export function dailyAverage(
     if (skipped.has(key)) continue;
     let total = 0;
     let completed = 0;
+    let given = 0;
     for (const h of daily) {
       if (!isScheduled(h, key)) continue;
       total++;
       if (marks(h).has(key)) completed++;
+      else if (isMissedOn(h, key)) given++;
     }
     if (total === 0) continue;
     completedTotal += completed;
-    if (key === todayK && completed < total) continue;
+    // Today counts once every habit is either done or marked as not happening.
+    if (key === todayK && completed + given < total) continue;
     if (completed === total) perfectDays++;
     sum += (completed / total) * 100;
     days++;
@@ -424,7 +432,7 @@ export function habitStreaks(habit: HabitWithCompletions, skipped: Set<string>, 
     } else if (isDone(habit, p.key)) {
       run++;
       best = Math.max(best, run);
-    } else if (p.key !== currentKey) {
+    } else if (p.key !== currentKey || isMissedOn(habit, p.key)) {
       run = 0;
     }
     if (p.key === currentKey) current = run;

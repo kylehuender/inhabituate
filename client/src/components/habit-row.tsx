@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { BarChart3, Check, Pencil, Trash2 } from "lucide-react";
+import { Ban, BarChart3, Check, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { openHabitEditor, requestDeleteHabit, setOpenRow, useOpenRow } from "@/lib/habitEditor";
 import { haptic } from "@/lib/useHabits";
@@ -63,7 +63,6 @@ export function CheckCircle({ checked, disabled, progress }: { checked: boolean;
 }
 
 const ACTION_W = 76;
-const LEFT_OPEN = -ACTION_W * 2; // swipe left: Edit + Delete
 const RIGHT_OPEN = ACTION_W; // swipe right: Stats
 
 /**
@@ -71,7 +70,8 @@ const RIGHT_OPEN = ACTION_W; // swipe right: Stats
  * Swipe left reveals Edit and Delete, swipe right reveals Stats, and
  * holding opens the edit sheet. Vertical drags are left to the page.
  */
-function useRowGestures(habitId: string) {
+function useRowGestures(habitId: string, leftActions = 2) {
+  const LEFT_OPEN = -ACTION_W * leftActions; // swipe left: (Skip +) Edit + Delete
   const openRow = useOpenRow();
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -229,6 +229,7 @@ export function HabitRow({
   trailing,
   leaveOnCheck = false,
   progress,
+  onMiss,
 }: {
   habit: HabitWithCompletions;
   checked: boolean;
@@ -239,12 +240,14 @@ export function HabitRow({
   leaveOnCheck?: boolean;
   /** For "N times a week" habits: shows N/target instead of a plain circle. */
   progress?: Progress;
+  /** Adds a "Not today" swipe action: marks the habit missed for this period. */
+  onMiss?: () => void;
 }) {
   const [leaving, setLeaving] = useState(false);
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
   const [, navigate] = useLocation();
   const shown = optimistic ?? checked;
-  const gest = useRowGestures(habit.id);
+  const gest = useRowGestures(habit.id, onMiss ? 3 : 2);
 
   const handle = () => {
     if (disabled || leaving) return;
@@ -277,6 +280,18 @@ export function HabitRow({
             testId={`swipe-stats-${habit.id}`}
           />
           <div className="flex">
+            {onMiss && (
+              <SwipeAction
+                label="Not today"
+                icon={<Ban className="h-5 w-5" />}
+                className="bg-orange-500"
+                onClick={() => {
+                  gest.close();
+                  onMiss();
+                }}
+                testId={`swipe-miss-${habit.id}`}
+              />
+            )}
             <SwipeAction
               label="Edit"
               icon={<Pencil className="h-5 w-5" />}

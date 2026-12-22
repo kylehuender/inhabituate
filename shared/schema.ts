@@ -35,6 +35,8 @@ export type Habit = {
   amount?: HabitAmount | null;
   /** Habit stacking: the habit this one follows ("after coffee, journal"). */
   after?: string | null;
+  /** Periods (day/week/month keys) marked "not happening": counted as missed right away. */
+  missedOn?: string[];
 };
 
 export type TimeOfDay = "morning" | "afternoon" | "evening";

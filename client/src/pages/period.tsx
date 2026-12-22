@@ -16,6 +16,7 @@ import {
   isDone,
   isPausedIn,
   isScheduled,
+  isMissedOn,
   makeStat,
   progressIn,
   periodFor,
@@ -44,7 +45,7 @@ function defaultPeriod(type: HabitType, year: number, now: Date): Period {
 export default function PeriodPage({ type }: { type: HabitType }) {
   const now = new Date();
   const { selectedYear, setSelectedYear } = useYear();
-  const { habits, curve, skippedByType, tap, toggleSkip, isLoading } = useHabits();
+  const { habits, curve, skippedByType, tap, toggleSkip, markMissed, isLoading } = useHabits();
   const [view, setView] = useState<"list" | "grid">(() => (localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list"));
 
   const current = periodFor(type, now);
@@ -238,15 +239,25 @@ export default function PeriodPage({ type }: { type: HabitType }) {
                   {list.map((h) => {
                     const reason = notDueReason(h);
                     const yearStat = habitYearStat(h, selectedYear, skipped, curve, now);
+                    const done = isDone(h, sel.key);
+                    const given = !done && isMissedOn(h, sel.key);
                     return (
                       <HabitRow
                         key={h.id}
                         habit={h}
-                        checked={isDone(h, sel.key)}
+                        checked={done}
                         disabled={isFuture || !!reason}
-                        meta={reason ?? undefined}
+                        meta={
+                          reason ??
+                          (given ? (
+                            <span className="font-medium text-orange-600" data-testid={`text-not-happening-${h.id}`}>
+                              Not happening · tap to undo
+                            </span>
+                          ) : undefined)
+                        }
                         progress={progressIn(h, sel.key)}
-                        onToggle={() => tap(h, sel.key)}
+                        onToggle={() => (given ? markMissed(h, sel.key, false) : tap(h, sel.key))}
+                        onMiss={!isFuture && !reason && !done && !given ? () => markMissed(h, sel.key) : undefined}
                         trailing={
                           <Link href={`/habits/${h.id}`} className="pressable rounded-full" aria-label={`${h.title} details`} data-testid={`link-habit-${h.id}`}>
                             <GradeChip percentage={yearStat.pct} empty={yearStat.total === 0} />
@@ -259,7 +270,7 @@ export default function PeriodPage({ type }: { type: HabitType }) {
               )}
               {list.length > 0 && (
                 <p className="mt-2 px-1 text-xs text-muted-foreground">
-                  Tap a habit to check it off. Swipe left to edit or delete, right (or tap its grade) for stats.{" "}
+                  Tap a habit to check it off. Swipe left for Not today, Edit or Delete; right (or tap its grade) for stats.{" "}
                   <Link href={`/reorder/${type}`} className="font-medium text-primary" data-testid="link-reorder-period">
                     Reorder
                   </Link>

@@ -14,7 +14,7 @@ import { BackupReminder } from "@/components/backup-reminder";
 import { HABIT_SUGGESTIONS, categoryIdFor, shuffle, unusedSuggestions } from "@/lib/habitSuggestions";
 import { PageBody, PageHeader, SectionTitle } from "@/components/app-shell";
 import { GradeRing } from "@/components/grade-ring";
-import { HabitRow, RowGroup } from "@/components/habit-row";
+import { HabitIcon, HabitRow, RowGroup } from "@/components/habit-row";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useHabits } from "@/lib/useHabits";
 import { calculateGrade, gradeHex } from "@/lib/gradeUtils";
@@ -24,6 +24,7 @@ import {
   daysLeft,
   isActiveIn,
   isDone,
+  isMissedOn,
   progressIn,
   wouldComplete,
   periodFor,
@@ -184,7 +185,7 @@ export default function TodayPage() {
 
             {habits.length > 0 && (
               <p className="mt-4 text-center text-[12px] text-muted-foreground" data-testid="text-edit-tip">
-                Tip: swipe a habit left to edit or delete it, or right for its stats.
+                Tip: swipe a habit left for Not today, Edit or Delete, or right for its stats.
               </p>
             )}
 
@@ -294,6 +295,7 @@ function ChecklistSection({
   extra?: React.ReactNode;
 }) {
   const [showDone, setShowDone] = useState(false);
+  const [showGiven, setShowGiven] = useState(false);
   const storeKey = `inhabituate-collapsed-${sectionId}`;
   const [collapsed, setCollapsed] = useState(() => {
     const v = localStorage.getItem(storeKey);
@@ -305,11 +307,12 @@ function ChecklistSection({
       return !c;
     });
   };
-  if (habits.length === 0 && !emptyText) return null;
 
   const { missed, focus } = useCoach();
   const rank = (h: HabitWithCompletions) => (focus?.id === h.id ? 0 : missed.has(h.id) ? 1 : 2);
-  const todo = stackOrder(habits.filter((h) => !isDone(h, period.key)).sort((a, b) => rank(a) - rank(b)));
+  const { markMissed } = useHabits();
+  const given = habits.filter((h) => !isDone(h, period.key) && isMissedOn(h, period.key));
+  const todo = stackOrder(habits.filter((h) => !isDone(h, period.key) && !isMissedOn(h, period.key)).sort((a, b) => rank(a) - rank(b)));
   const groups = period.type === "daily" ? groupByTime(todo) : null;
   const nowPart = currentTimeOfDay();
   const byId = new Map(habits.map((h) => [h.id, h]));
@@ -317,10 +320,11 @@ function ChecklistSection({
   // Confetti when the last habit of the day gets checked off.
   const prevLeft = useRef(todo.length);
   useEffect(() => {
-    if (celebration && prevLeft.current > 0 && todo.length === 0 && habits.length > 0 && !skipped) confetti();
+    if (celebration && prevLeft.current > 0 && todo.length === 0 && given.length === 0 && habits.length > 0 && !skipped) confetti();
     prevLeft.current = todo.length;
-  }, [todo.length, celebration, habits.length, skipped]);
+  }, [todo.length, given.length, celebration, habits.length, skipped]);
   const done = habits.filter((h) => isDone(h, period.key));
+  if (habits.length === 0 && !emptyText) return null;
 
   return (
     <section>
@@ -337,6 +341,11 @@ function ChecklistSection({
 
       {habits.length === 0 ? (
         <p className="rounded-2xl bg-card p-5 text-center text-sm text-muted-foreground ring-1 ring-border/50">{emptyText}</p>
+      ) : todo.length === 0 && given.length > 0 ? (
+        <p className="rounded-2xl bg-card px-4 py-3 text-sm text-muted-foreground ring-1 ring-border/50" data-testid={`text-nothing-left-${sectionId}`}>
+          Nothing left for {title.toLowerCase()}. {done.length > 0 ? `${done.length} done, ` : ""}
+          {given.length} not happening.
+        </p>
       ) : todo.length === 0 ? (
         celebration ? (
           <div className="animate-rise-in flex items-center gap-3 rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/20" data-testid="text-all-done">
@@ -383,6 +392,7 @@ function ChecklistSection({
                   leaveOnCheck={wouldComplete(h, period.key)}
                   progress={progressIn(h, period.key)}
                   onToggle={() => onToggle(h)}
+                  onMiss={() => markMissed(h, period.key)}
                 />
                 ))}
               </RowGroup>
@@ -406,6 +416,43 @@ function ChecklistSection({
             <RowGroup className="animate-rise-in">
               {done.map((h) => (
                 <HabitRow key={h.id} habit={h} checked onToggle={() => onToggle(h)} />
+              ))}
+            </RowGroup>
+          )}
+        </div>
+      )}
+      {given.length > 0 && (
+        <div className="mt-1">
+          <button
+            type="button"
+            onClick={() => setShowGiven((v) => !v)}
+            className="pressable flex w-full items-center gap-1 px-1 py-1.5 text-[13px] font-medium text-muted-foreground"
+            aria-expanded={showGiven}
+            data-testid={`toggle-not-today-${sectionId}`}
+          >
+            <ChevronDown className={cn("h-4 w-4 transition-transform", showGiven ? "" : "-rotate-90")} />
+            Not {period.type === "daily" ? "today" : period.type === "weekly" ? "this week" : "this month"} · {given.length}
+          </button>
+          {showGiven && (
+            <RowGroup className="animate-rise-in">
+              {given.map((h) => (
+                <div key={h.id} className="flex items-center gap-3 px-3.5 py-2.5" data-testid={`not-today-${h.id}`}>
+                  <span className="opacity-50">
+                    <HabitIcon habit={h} />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] font-semibold text-muted-foreground line-through decoration-muted-foreground/40">{h.title}</span>
+                    <span className="block text-xs text-orange-600">Counted as missed</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => markMissed(h, period.key, false)}
+                    className="pressable rounded-full bg-muted px-3 py-1.5 text-[13px] font-medium"
+                    data-testid={`button-restore-${h.id}`}
+                  >
+                    Undo
+                  </button>
+                </div>
               ))}
             </RowGroup>
           )}

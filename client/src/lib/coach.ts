@@ -11,6 +11,7 @@ import {
   dateKey,
   habitStreaks,
   isDone,
+  isMissedOn,
   isScheduled,
   marks,
   parseDateKey,
@@ -136,7 +137,7 @@ export function missedLastTime(habits: Habit[], skipped: Skipped, now: Date): Se
   const out = new Set<string>();
   if (skipped.daily.has(today)) return out;
   for (const h of habits) {
-    if (h.type !== "daily" || !isScheduled(h, today) || marks(h).has(today)) continue;
+    if (h.type !== "daily" || !isScheduled(h, today) || marks(h).has(today) || isMissedOn(h, today)) continue;
     const prev = previousDueDay(h, skipped, now);
     if (prev && prev >= h.createdAt && !marks(h).has(prev)) out.add(h.id);
   }
@@ -172,11 +173,22 @@ export function coachTips(habits: Habit[], skipped: Skipped, days: Day[], now: D
   const today = dateKey(now);
   const todayDay = days.find((d) => d.key === today);
   const dailyToday = habits.filter((h) => h.type === "daily" && isScheduled(h, today));
-  const left = dailyToday.filter((h) => !marks(h).has(today));
+  const givenUp = dailyToday.filter((h) => !marks(h).has(today) && isMissedOn(h, today));
+  const left = dailyToday.filter((h) => !marks(h).has(today) && !isMissedOn(h, today));
   const whyOf = (h: Habit) => (h.why ? ` Remember why: "${h.why}"` : "");
 
   if (todayDay && !todayDay.skipped && todayDay.due > 0) {
-    if (left.length === 0) {
+    if (left.length === 0 && givenUp.length > 0) {
+      tips.push({
+        id: "settled",
+        emoji: "🌙",
+        title: "Today's settled",
+        body:
+          todayDay.done > 0
+            ? `${todayDay.done} of ${todayDay.due} done. Owning the misses is part of the habit. Tomorrow's a fresh start.`
+            : "Not every day goes to plan. Being honest about it is how habits stick. Tomorrow's a fresh start.",
+      });
+    } else if (left.length === 0) {
       const streak = perfectStreak(days);
       tips.push({
         id: "perfect",
@@ -190,10 +202,10 @@ export function coachTips(habits: Habit[], skipped: Skipped, days: Day[], now: D
       tips.push({
         id: "lockin",
         emoji: "🎯",
-        title: `${left.length} more for a perfect day`,
+        title: givenUp.length ? `${left.length} more to finish today` : `${left.length} more for a perfect day`,
         body:
           todayDay.done > 0
-            ? `You're at ${calculateGrade(pct)} (${pct}%) so far. ${names}${left.length > 2 ? " and the rest" : ""} would make it an A+.`
+            ? `You're at ${calculateGrade(pct)} (${pct}%) so far. ${names}${left.length > 2 ? " and the rest" : ""} would ${givenUp.length ? "finish the day strong" : "make it an A+"}.`
             : `Start with an easy one: ${names}${left.length > 2 ? "…" : ""}. The first check-off is the hardest.`,
       });
     }

@@ -143,6 +143,52 @@ export function useHabits() {
     if (completes) offerNext(habit, key);
   };
 
+  // Mark one habit as not happening this period ("had a drink on a no-alcohol day").
+  // It leaves the checklist and counts as a miss straight away. Undo-able.
+  const miss = useMutation({
+    mutationFn: (v: { habitId: string; key: string; missed: boolean }) => apiRequest("POST", "/api/habits/miss", v),
+    onMutate: async ({ habitId, key, missed }) => {
+      haptic();
+      await queryClient.cancelQueries({ queryKey: ["/api/habits"] });
+      const prev = queryClient.getQueryData<HabitWithCompletions[]>(["/api/habits"]);
+      queryClient.setQueryData<HabitWithCompletions[]>(["/api/habits"], (old) =>
+        old?.map((h) => {
+          if (h.id !== habitId) return h;
+          const set = new Set(h.missedOn ?? []);
+          if (missed) set.add(key);
+          else set.delete(key);
+          return {
+            ...h,
+            missedOn: Array.from(set).sort(),
+            completions: missed ? h.completions.filter((c) => c.date !== key) : h.completions,
+          };
+        }),
+      );
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && queryClient.setQueryData(["/api/habits"], ctx.prev),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      refreshStats();
+    },
+  });
+
+  const markMissed = (habit: HabitWithCompletions, key: string, missed = true) => {
+    miss.mutate({ habitId: habit.id, key, missed });
+    if (!missed) return;
+    const when = habit.type === "daily" ? (key === dateKey(new Date()) ? "today" : "that day") : `this ${habit.type === "weekly" ? "week" : "month"}`;
+    toast({
+      title: `${habit.emoji} ${habit.title}: not ${when}`,
+      description: "Counted as missed. Tomorrow's a fresh start.",
+      duration: 5000,
+      action: createElement(
+        ToastAction,
+        { altText: "Undo", onClick: () => miss.mutate({ habitId: habit.id, key, missed: false }), "data-testid": "button-undo-miss" } as any,
+        "Undo",
+      ) as any,
+    });
+  };
+
   const toggleSkip = useMutation({
     mutationFn: (v: { dateKey: string; type: HabitType }) => apiRequest("POST", "/api/skipped-periods/toggle", v),
     onSuccess: () => {
@@ -294,6 +340,7 @@ export function useHabits() {
     deleteHabit,
     pauseHabit,
     patchHabit,
+    markMissed,
     reorder,
     notes: notesQ.data ?? {},
     setNote,
