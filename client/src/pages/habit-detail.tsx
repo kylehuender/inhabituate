@@ -28,13 +28,15 @@ import {
   scheduleLabel,
   periodsInYear,
   amountOn,
+  isNoChance,
+  periodFromKey as periodOf,
   isMissedOn,
   unitName,
   type Period,
 } from "@/lib/periods";
 import type { HabitWithCompletions } from "@shared/schema";
 
-const TYPE_LABEL = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" } as const;
+const TYPE_LABEL = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly" } as const;
 const WEEKDAY_LETTERS = ["M", "T", "W", "T", "F", "S", "S"];
 
 export default function HabitDetailPage({ habitId }: { habitId: string }) {
@@ -228,6 +230,8 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
               onToggle={(k, v) => (habit.amount ? tap(habit, k) : toggle(habit.id, k, v))}
               curve={curve}
             />
+            <WriteInHistory habit={habit} />
+
             <SectionTitle>Year at a glance</SectionTitle>
             <YearHeatmap
               year={selectedYear}
@@ -284,6 +288,7 @@ type CellState = "done" | "missed" | "skipped" | "future" | "inactive";
 
 function cellState(habit: HabitWithCompletions, key: string, skipped: Set<string>, currentKey: string): CellState {
   if (key > currentKey) return "future";
+  if (isNoChance(habit, key)) return "skipped";
   if (!isScheduled(habit, key)) return "inactive";
   if (skipped.has(key)) return "skipped";
   return isDone(habit, key) ? "done" : "missed";
@@ -462,5 +467,35 @@ function Legend() {
       <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full bg-muted ring-1 ring-border" /> Missed</span>
       <span className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-full border border-dashed border-muted-foreground/50" /> Skipped</span>
     </div>
+  );
+}
+
+/** Past answers of a write-in habit, newest first. */
+function WriteInHistory({ habit }: { habit: HabitWithCompletions }) {
+  const [all, setAll] = useState(false);
+  const entries = habit.completions.filter((c) => c.text).sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (!entries.length) return null;
+  const shown = all ? entries : entries.slice(0, 5);
+  return (
+    <>
+      <SectionTitle right={`${entries.length} ${entries.length === 1 ? "entry" : "entries"}`}>Your answers</SectionTitle>
+      <div className="space-y-2" data-testid="write-in-history">
+        {shown.map((c) => (
+          <div key={c.id} className="rounded-2xl bg-card px-4 py-3 ring-1 ring-border/50">
+            <p className="text-xs font-medium text-muted-foreground">
+              {habit.type === "daily"
+                ? periodOf("daily", c.date).start.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
+                : periodOf(habit.type, c.date).label}
+            </p>
+            <p className="mt-0.5 whitespace-pre-wrap text-[15px] leading-snug">{c.text}</p>
+          </div>
+        ))}
+        {entries.length > 5 && (
+          <button type="button" onClick={() => setAll((v) => !v)} className="pressable w-full py-1 text-[13px] font-medium text-primary">
+            {all ? "Show fewer" : `Show all ${entries.length}`}
+          </button>
+        )}
+      </div>
+    </>
   );
 }

@@ -33,6 +33,7 @@ import { useAppBadge } from "@/lib/badge";
 import { AchievementWatcher } from "@/components/coach";
 import { applyAccent, applyAppIcon } from "@/lib/themes";
 import { AmountSheet } from "@/components/amount-sheet";
+import { WriteInSheet } from "@/components/write-in-sheet";
 
 // When the app comes back to the foreground on a new day, reload so
 // "today" and the grades are current.
@@ -67,7 +68,7 @@ function AddHabit() {
 
   if (["/settings", "/review"].includes(location) || location.startsWith("/habits/") || location.startsWith("/reorder")) return null;
 
-  const defaultType = location.startsWith("/weekly") ? "weekly" : location.startsWith("/monthly") ? "monthly" : "daily";
+  const defaultType = location.startsWith("/weekly") ? "weekly" : location.startsWith("/monthly") ? "monthly" : location.startsWith("/quarterly") ? "quarterly" : "daily";
 
   return (
     <>
@@ -173,6 +174,7 @@ function Shell() {
         <Route path="/daily">{() => <PeriodPage key="daily" type="daily" />}</Route>
         <Route path="/weekly">{() => <PeriodPage key="weekly" type="weekly" />}</Route>
         <Route path="/monthly">{() => <PeriodPage key="monthly" type="monthly" />}</Route>
+        <Route path="/quarterly">{() => <PeriodPage key="quarterly" type="quarterly" />}</Route>
         <Route path="/habits/:id">{(params) => <HabitDetailPage habitId={params.id} />}</Route>
         <Route path="/settings" component={SettingsPage} />
         <Route path="/reorder">{() => <ReorderPage />}</Route>
@@ -185,6 +187,7 @@ function Shell() {
       <DeleteHabitConfirm />
       <AchievementWatcher />
       <AmountSheet />
+      <WriteInSheet />
       <TabBar />
     </YearProvider>
   );

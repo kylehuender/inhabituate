@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Minus, Pause, Play, Plus, Timer, X } from "lucide-react";
+import { BookOpen, Minus, Pause, Play, Plus, Timer, X } from "lucide-react";
+import { dayOneEntry, openDayOne } from "@/lib/dayOne";
 import { Dialog, DialogDescription, DialogHeader, DialogSheetContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { useHabits } from "@/lib/useHabits";
-import { amountOn, compactAmount, dateKey, parseDateKey } from "@/lib/periods";
+import { amountOn, compactAmount, periodFromKey, periodKeyFor } from "@/lib/periods";
 import { cancelTimer, closeAmount, formatElapsed, isTimed, openAmount, startTimer, stopTimer, useAmountTarget, useTimer } from "@/lib/amount";
 
 /** A quick-add step that suits the goal: 1 for 8 glasses, 5 for 30 minutes, 250 for 2000 ml. */
@@ -44,7 +45,15 @@ export function AmountSheet() {
   const unit = habit.amount.unit;
   const step = stepFor(goal);
   const timed = isTimed(unit);
-  const isToday = key === dateKey(new Date());
+  // The current day/week/month: the timer only runs for now, not for past periods.
+  const isToday = key === periodKeyFor(habit.type, new Date());
+  const periodText = isToday
+    ? habit.type === "daily"
+      ? "Today"
+      : `This ${habit.type === "weekly" ? "week" : habit.type === "monthly" ? "month" : "quarter"}`
+    : habit.type === "daily"
+      ? periodFromKey("daily", key).start.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })
+      : periodFromKey(habit.type, key).label;
   const pct = Math.min(1, value / goal);
 
   const commit = (v: number) => {
@@ -66,7 +75,7 @@ export function AmountSheet() {
             {habit.emoji} {habit.title}
           </DialogTitle>
           <DialogDescription>
-            {isToday ? "Today" : parseDateKey(key).toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })} · goal {goal} {unit}
+            {periodText} · goal {goal} {unit}
           </DialogDescription>
         </DialogHeader>
 
@@ -150,6 +159,16 @@ export function AmountSheet() {
             {value >= goal ? "Done" : "Mark complete"}
           </Button>
         </div>
+        {habit.dayOne && (
+          <Button
+            variant="ghost"
+            className="mt-2 h-11 w-full rounded-2xl text-primary"
+            onClick={() => openDayOne(dayOneEntry(habit, `${compactAmount(value)} of ${compactAmount(goal)} ${unit}`))}
+            data-testid="button-amount-dayone"
+          >
+            <BookOpen className="mr-2 h-4 w-4" /> Open Day One
+          </Button>
+        )}
       </DialogSheetContent>
     </Dialog>
   );

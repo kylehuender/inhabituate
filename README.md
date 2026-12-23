@@ -26,6 +26,16 @@ Five tabs along the bottom:
   **habit stacking** ("after coffee, journal" — finishing one offers the next).
 - A GitHub-style **year heatmap**, a **Share my week** picture, **accent colours** and alternate **Home Screen icons**.
 - Optional **AI coach**: a weekly letter written by Claude, using your own Anthropic API key (off by default).
+- **Quarterly** habits (Monthly → Quarterly), and **counts for any frequency** ("2 times a week").
+- **Import habits from a list** (Settings): paste numbered areas with "Daily: / Weekly: / Monthly: / Quarterly:"
+  lines; amounts, write-ups, Day One and "when it comes up" habits are spotted from the wording.
+- **Life areas** with an emoji and a description; group Today **by time or by area**, with a grade per area
+  here and in Year in review, plus a **weekly focus area** that rotates through them.
+- **Core and bonus** habits: only core habits decide the grade; bonus ones earn extra credit.
+- **Write-in** habits save an answer with the check-off ("What did I learn?"), listed on the habit's page,
+  and can start a **Day One** journal entry.
+- **Not today** counts a habit as missed now; **Didn't come up** (for situational habits like "own a mistake
+  when one occurs") takes it out of the grade for that day.
 - Grades skip the day/week/month still in progress until you finish it, so they don't drop early.
 
 Weeks run Monday to Sunday and are numbered like the international (ISO) calendar, so a week that

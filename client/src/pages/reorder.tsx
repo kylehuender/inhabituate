@@ -10,13 +10,14 @@ const TYPES: { v: HabitType; label: string }[] = [
   { v: "daily", label: "Daily" },
   { v: "weekly", label: "Weekly" },
   { v: "monthly", label: "Monthly" },
+  { v: "quarterly", label: "Quarterly" },
 ];
 
 
 /** Drag habits by their handle to change the order they appear in everywhere. */
 export default function ReorderPage({ initial }: { initial?: string }) {
   const { habits, reorder } = useHabits();
-  const [type, setType] = useState<HabitType>(initial === "weekly" || initial === "monthly" ? initial : "daily");
+  const [type, setType] = useState<HabitType>(initial === "weekly" || initial === "monthly" || initial === "quarterly" ? initial : "daily");
   const [items, setItems] = useState<HabitWithCompletions[]>([]);
   const [drag, setDrag] = useState<{ id: string; startY: number; startIndex: number; dy: number } | null>(null);
   const rowH = useRef(60);
@@ -66,7 +67,7 @@ export default function ReorderPage({ initial }: { initial?: string }) {
         back={initial ? { href: `/${initial}`, label: TYPES.find((t) => t.v === initial)?.label ?? "Back" } : { href: "/settings", label: "Settings" }}
       />
       <PageBody>
-        <div className="grid grid-cols-3 gap-1 rounded-xl bg-muted p-1" role="radiogroup">
+        <div className="grid grid-cols-4 gap-1 rounded-xl bg-muted p-1" role="radiogroup">
           {TYPES.map((t) => (
             <button
               key={t.v}

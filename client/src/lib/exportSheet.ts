@@ -108,8 +108,10 @@ export function buildSpreadsheet(opts: {
     ["daily", "Daily Tracker"],
     ["weekly", "Weekly Tracker"],
     ["monthly", "Monthly Tracker"],
+    ["quarterly", "Quarterly Tracker"],
   ] as const) {
     const list = opts.habits.filter((h) => h.type === type);
+    if (type === "quarterly" && !list.length) continue;
     const rows = trackerRows(type, list, opts.year, opts.skippedByType[type], opts.curve, now);
     const widths = [34, 7, 6, 2, ...Array(rows[0].length - 4).fill(type === "weekly" ? 16 : type === "daily" ? 8 : 11)];
     tabs.push({ name, xml: sheetXml(rows, widths, { cols: 4, rows: 1 }) });

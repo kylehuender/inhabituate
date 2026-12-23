@@ -3,11 +3,11 @@
 // Settings. Only a summary of stats (habit names and percentages) is sent.
 // The key stays in this browser's storage and is never put in backups.
 
-import type { HabitWithCompletions } from "@shared/schema";
+import type { HabitType, HabitWithCompletions } from "@shared/schema";
 import { recentRecord, weeklyRecap, type Day } from "./coach";
 import { habitStreaks, periodFor, scheduleLabel } from "./periods";
 
-type Skipped = Record<"daily" | "weekly" | "monthly", Set<string>>;
+type Skipped = Record<HabitType, Set<string>>;
 
 const KEY_STORE = "inhabituate-ai-key";
 export const AI_MODEL = "claude-opus-5-5";

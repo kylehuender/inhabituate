@@ -45,7 +45,8 @@ export type Day = { key: string; due: number; done: number; skipped: boolean; we
 
 /** One entry per day from the first daily habit until today: how many were due and done. */
 export function buildDays(habits: Habit[], skipped: Skipped, now: Date): Day[] {
-  const daily = habits.filter((h) => h.type === "daily");
+  // Core habits only: bonus habits never lower a day.
+  const daily = habits.filter((h) => h.type === "daily" && !h.bonus);
   if (!daily.length) return [];
   const today = dateKey(now);
   const start = daily.map((h) => h.createdAt).filter(Boolean).sort()[0] ?? today;
@@ -172,7 +173,7 @@ export function coachTips(habits: Habit[], skipped: Skipped, days: Day[], now: D
   const tips: Tip[] = [];
   const today = dateKey(now);
   const todayDay = days.find((d) => d.key === today);
-  const dailyToday = habits.filter((h) => h.type === "daily" && isScheduled(h, today));
+  const dailyToday = habits.filter((h) => h.type === "daily" && !h.bonus && isScheduled(h, today));
   const givenUp = dailyToday.filter((h) => !marks(h).has(today) && isMissedOn(h, today));
   const left = dailyToday.filter((h) => !marks(h).has(today) && !isMissedOn(h, today));
   const whyOf = (h: Habit) => (h.why ? ` Remember why: "${h.why}"` : "");

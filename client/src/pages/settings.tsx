@@ -18,11 +18,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { CategoryFormDialog } from "@/components/category-form-dialog";
+import { ImportSheet } from "@/components/import-sheet";
+import { focusAreaFor, focusSetting, rotation } from "@/lib/areas";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
-import { Plus, Pencil, Trash2, Download, Upload, RotateCcw, Sun, Moon, Smartphone, ChevronRight, Sheet, Trophy, ArrowUpDown, BellRing } from "lucide-react";
+import { Plus, Pencil, Trash2, Download, Upload, RotateCcw, Sun, Moon, Smartphone, ChevronRight, Sheet, Trophy, ArrowUpDown, BellRing, ListPlus } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/app-shell";
 import { cn } from "@/lib/utils";
 import { getAiKey, setAiKey, statsSummary } from "@/lib/aiCoach";
@@ -46,6 +48,7 @@ export default function SettingsPage() {
   const { user } = useAuth();
   const { theme, setTheme } = useTheme();
   const [isCategoryDialogOpen, setIsCategoryDialogOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
   const [deletingCategory, setDeletingCategory] = useState<Category | null>(null);
   const [confirmRestore, setConfirmRestore] = useState<string | null>(null);
@@ -150,13 +153,13 @@ export default function SettingsPage() {
   });
 
   const createCategoryMutation = useMutation({
-    mutationFn: async (data: { name: string; color: string }) => {
+    mutationFn: async (data: { name: string; color: string; emoji?: string; description?: string }) => {
       return apiRequest("POST", "/api/categories", data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/categories"] });
       setIsCategoryDialogOpen(false);
-      toast({ title: "Success", description: "Category created successfully" });
+      toast({ title: "Area added" });
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to create category", variant: "destructive" });
@@ -164,13 +167,14 @@ export default function SettingsPage() {
   });
 
   const updateCategoryMutation = useMutation({
-    mutationFn: async ({ id, data }: { id: string; data: { name: string; color: string } }) => {
+    mutationFn: async ({ id, data }: { id: string; data: { name: string; color: string; emoji?: string; description?: string } }) => {
       return apiRequest("PATCH", `/api/categories/${id}`, data);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["/api/categories"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
       setEditingCategory(null);
-      toast({ title: "Success", description: "Category updated successfully" });
+      toast({ title: "Area updated" });
     },
     onError: () => {
       toast({ title: "Error", description: "Failed to update category", variant: "destructive" });
@@ -416,6 +420,7 @@ export default function SettingsPage() {
         <Group title="Your habits">
           <LinkRow icon={Trophy} label="Year in review" href="/review" testId="link-review" />
           <LinkRow icon={ArrowUpDown} label="Reorder habits" href="/reorder" testId="link-reorder" />
+          <ActionRow icon={ListPlus} label="Import habits from a list" onClick={() => setImportOpen(true)} testId="button-import-habits" />
         </Group>
 
         {pausedHabits.length > 0 && (
@@ -439,14 +444,21 @@ export default function SettingsPage() {
           </Group>
         )}
 
-        <Group title="Categories">
+        <Group title="Life areas" footer="Areas group your habits by what you value. Group Today by area, and see a grade for each in Year in review.">
           {categoriesLoading ? (
             <div className="p-4"><Skeleton className="h-10 w-full" /></div>
           ) : (
             categories.map((category) => (
               <div key={category.id} className="flex min-h-[52px] items-center gap-3 pl-4 pr-1.5" data-testid={`category-item-${category.id}`}>
-                <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: category.color }} />
-                <span className="flex-1 truncate text-[15px]">{category.name}</span>
+                {category.emoji ? (
+                  <span className="w-5 shrink-0 text-center text-lg leading-none">{category.emoji}</span>
+                ) : (
+                  <span className="h-3.5 w-3.5 shrink-0 rounded-full" style={{ backgroundColor: category.color }} />
+                )}
+                <span className="min-w-0 flex-1 py-2">
+                  <span className="block truncate text-[15px]">{category.name}</span>
+                  {category.description && <span className="block truncate text-xs text-muted-foreground">{category.description}</span>}
+                </span>
                 <button type="button" className="pressable rounded-full p-2.5 text-muted-foreground" onClick={() => setEditingCategory(category)} aria-label={`Edit ${category.name}`} data-testid={`button-edit-category-${category.id}`}>
                   <Pencil className="h-4 w-4" />
                 </button>
@@ -458,9 +470,11 @@ export default function SettingsPage() {
           )}
           <button type="button" onClick={() => setIsCategoryDialogOpen(true)} className="pressable flex min-h-[52px] w-full items-center gap-3 px-4 text-[15px] font-medium text-primary" data-testid="button-add-category">
             <Plus className="h-4 w-4" />
-            Add category
+            Add area
           </button>
         </Group>
+
+        <FocusAreaSettings />
 
         <AiCoachSettings />
 
@@ -509,6 +523,7 @@ export default function SettingsPage() {
 
         <p className="mt-8 text-center text-xs text-muted-foreground">InHabituate · Saved on this device</p>
 
+      <ImportSheet open={importOpen} onOpenChange={setImportOpen} />
       <CategoryFormDialog
         open={isCategoryDialogOpen || !!editingCategory}
         onOpenChange={(open) => {
@@ -708,6 +723,54 @@ function AiCoachSettings() {
           )}
         </div>
       )}
+    </Group>
+  );
+}
+
+/** Weekly focus area: rotate through areas, stick to one, or turn it off. */
+function FocusAreaSettings() {
+  const { profile, categories, habits } = useHabits();
+  const used = rotation(categories, habits);
+  if (used.length === 0) return null;
+  const setting = focusSetting(profile);
+  const current = focusAreaFor(profile, categories, habits);
+  const save = async (focusArea: typeof setting) => {
+    queryClient.setQueryData(["/api/auth/user"], (u: any) => (u ? { ...u, focusArea } : u));
+    await apiRequest("PATCH", "/api/auth/profile", { focusArea });
+    queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+  };
+  const value = setting.mode === "fixed" ? `fixed:${setting.categoryId}` : setting.mode;
+  return (
+    <Group
+      title="Weekly focus area"
+      footer={
+        setting.mode === "rotate"
+          ? `Each week puts one area in the spotlight, in turn${current ? `. This week: ${current.emoji ? current.emoji + " " : ""}${current.name}` : ""}. The coach nudges its habits and Today shows how it's going.`
+          : setting.mode === "fixed"
+            ? "This area stays in the spotlight until you change it."
+            : "No focus area."
+      }
+    >
+      <div className="px-4 py-3">
+        <select
+          value={value}
+          onChange={(e) => {
+            const v = e.target.value;
+            save(v.startsWith("fixed:") ? { mode: "fixed", categoryId: v.slice(6) } : { mode: v as "rotate" | "off" });
+          }}
+          className="h-11 w-full rounded-xl border border-input bg-background px-3 text-[15px]"
+          data-testid="select-focus-area"
+        >
+          <option value="rotate">Rotate through my areas each week</option>
+          {used.map((c) => (
+            <option key={c.id} value={`fixed:${c.id}`}>
+              Always {c.emoji ? c.emoji + " " : ""}
+              {c.name}
+            </option>
+          ))}
+          <option value="off">Off</option>
+        </select>
+      </div>
     </Group>
   );
 }

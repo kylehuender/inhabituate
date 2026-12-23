@@ -41,12 +41,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import type { Habit, Category, HabitWithCompletions } from "@shared/schema";
+import type { Habit, Category, HabitType, HabitWithCompletions } from "@shared/schema";
 
 const habitFormSchema = z.object({
   title: z.string().min(1, "Title is required").max(100),
   emoji: z.string(),
-  type: z.enum(["daily", "weekly", "monthly"]),
+  type: z.enum(["daily", "weekly", "monthly", "quarterly"]),
   categoryId: z.string().nullable(),
   days: z.array(z.number()).min(1, "Pick at least one day"),
   timesPerWeek: z.number().min(1).max(7),
@@ -56,6 +56,11 @@ const habitFormSchema = z.object({
   amountTarget: z.number().min(2).max(10000),
   amountUnit: z.string().max(20),
   after: z.string(),
+  writeIn: z.boolean(),
+  prompt: z.string().max(200),
+  dayOne: z.boolean(),
+  situational: z.boolean(),
+  bonus: z.boolean(),
 });
 
 type HabitFormValues = z.infer<typeof habitFormSchema>;
@@ -66,11 +71,26 @@ type HabitSubmit = Pick<HabitFormValues, "title" | "emoji" | "type" | "categoryI
   timeOfDay: string | null;
   amount: { target: number; unit: string } | null;
   after: string | null;
+  prompt: string | null;
+  dayOne: boolean;
+  situational: boolean;
+  bonus: boolean;
 };
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 /** Used when no emoji is picked. */
 const DEFAULT_EMOJI = "✅";
-const EXTRA_DEFAULTS = { timeOfDay: "", useAmount: false, amountTarget: 8, amountUnit: "glasses", after: "" };
+const EXTRA_DEFAULTS = {
+  timeOfDay: "",
+  useAmount: false,
+  amountTarget: 8,
+  amountUnit: "glasses",
+  after: "",
+  writeIn: false,
+  prompt: "",
+  dayOne: false,
+  situational: false,
+  bonus: false,
+};
 const UNIT_PRESETS = [
   { unit: "glasses", target: 8 },
   { unit: "min", target: 20 },
@@ -87,7 +107,7 @@ interface HabitFormDialogProps {
   onSubmit: (data: HabitSubmit) => void;
   categories: Category[];
   habit?: Habit | null;
-  defaultType?: "daily" | "weekly" | "monthly";
+  defaultType?: HabitType;
   isLoading?: boolean;
   /** When editing: offer a Delete button (asks to confirm with a second tap). */
   onDelete?: () => void;
@@ -150,6 +170,11 @@ export function HabitFormDialog({
           amountTarget: habit.amount?.target ?? 8,
           amountUnit: habit.amount?.unit ?? "glasses",
           after: habit.after ?? "",
+          writeIn: !!habit.prompt,
+          prompt: habit.prompt ?? "",
+          dayOne: !!habit.dayOne,
+          situational: !!habit.situational,
+          bonus: !!habit.bonus,
         });
       } else {
         form.reset({
@@ -177,11 +202,15 @@ export function HabitFormDialog({
       type: data.type,
       categoryId: data.categoryId,
       days: data.type === "daily" && data.days.length < 7 ? [...data.days].sort() : null,
-      timesPerWeek: data.type === "weekly" && data.timesPerWeek > 1 ? data.timesPerWeek : null,
+      timesPerWeek: data.type === "weekly" && !data.useAmount && data.timesPerWeek > 1 ? data.timesPerWeek : null,
       why: data.why.trim() || null,
       timeOfDay: data.type === "daily" && data.timeOfDay ? data.timeOfDay : null,
-      amount: data.type === "daily" && data.useAmount && data.amountUnit.trim() ? { target: data.amountTarget, unit: data.amountUnit.trim() } : null,
+      amount: data.useAmount && data.amountUnit.trim() ? { target: data.amountTarget, unit: data.amountUnit.trim() } : null,
       after: data.type === "daily" && data.after ? data.after : null,
+      prompt: data.writeIn ? data.prompt.trim() || data.title.trim() : null,
+      dayOne: data.dayOne,
+      situational: data.situational,
+      bonus: data.bonus,
     });
     if (!isLoading) {
       handleOpenChange(false);
@@ -202,6 +231,7 @@ export function HabitFormDialog({
     { value: "daily", label: "Daily", hint: "Every day" },
     { value: "weekly", label: "Weekly", hint: "Once a week" },
     { value: "monthly", label: "Monthly", hint: "Once a month" },
+    { value: "quarterly", label: "Quarterly", hint: "Every 3 months" },
   ] as const;
 
   return (
@@ -319,7 +349,7 @@ export function HabitFormDialog({
               render={({ field }) => (
                 <FormItem>
                   <FormLabel className="text-[13px] text-muted-foreground">How often</FormLabel>
-                  <div className="grid grid-cols-3 gap-2" role="radiogroup" data-testid="select-habit-type">
+                  <div className="grid grid-cols-4 gap-1.5" role="radiogroup" data-testid="select-habit-type">
                     {FREQUENCIES.map((f) => (
                       <button
                         key={f.value}
@@ -329,12 +359,12 @@ export function HabitFormDialog({
                         onClick={() => field.onChange(f.value)}
                         data-testid={`option-${f.value}`}
                         className={cn(
-                          "pressable rounded-2xl px-2 py-2.5 text-center ring-1",
+                          "pressable rounded-2xl px-1 py-2.5 text-center ring-1",
                           field.value === f.value ? "bg-primary text-primary-foreground ring-primary" : "bg-card ring-border",
                         )}
                       >
-                        <span className="block text-sm font-semibold">{f.label}</span>
-                        <span className={cn("block text-[11px]", field.value === f.value ? "text-primary-foreground/80" : "text-muted-foreground")}>{f.hint}</span>
+                        <span className="block text-[13px] font-semibold">{f.label}</span>
+                        <span className={cn("block text-[10px] leading-tight", field.value === f.value ? "text-primary-foreground/80" : "text-muted-foreground")}>{f.hint}</span>
                       </button>
                     ))}
                   </div>
@@ -448,70 +478,10 @@ export function HabitFormDialog({
                   )}
                 />
 
-                <div className="rounded-2xl bg-card p-3 ring-1 ring-border">
-                  <FormField
-                    control={form.control}
-                    name="useAmount"
-                    render={({ field }) => (
-                      <label className="flex items-center justify-between gap-3">
-                        <span>
-                          <span className="block text-[15px] font-medium">Track an amount</span>
-                          <span className="block text-xs text-muted-foreground">Like 8 glasses of water or 20 minutes (with a timer)</span>
-                        </span>
-                        <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-amount" />
-                      </label>
-                    )}
-                  />
-                  {form.watch("useAmount") && (
-                    <div className="mt-3 space-y-2.5">
-                      <div className="flex gap-2">
-                        <FormField
-                          control={form.control}
-                          name="amountTarget"
-                          render={({ field }) => (
-                            <Input
-                              type="number"
-                              inputMode="numeric"
-                              min={2}
-                              max={10000}
-                              className="h-11 w-28 rounded-xl text-base"
-                              value={field.value}
-                              onChange={(e) => field.onChange(Math.max(0, Math.round(Number(e.target.value) || 0)))}
-                              data-testid="input-amount-target"
-                            />
-                          )}
-                        />
-                        <FormField
-                          control={form.control}
-                          name="amountUnit"
-                          render={({ field }) => (
-                            <Input className="h-11 flex-1 rounded-xl text-base" placeholder="glasses" maxLength={20} {...field} data-testid="input-amount-unit" />
-                          )}
-                        />
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {UNIT_PRESETS.map((u) => (
-                          <button
-                            key={u.unit}
-                            type="button"
-                            onClick={() => {
-                              form.setValue("amountUnit", u.unit);
-                              form.setValue("amountTarget", u.target);
-                            }}
-                            className="pressable rounded-full bg-muted px-2.5 py-1 text-xs font-medium"
-                          >
-                            {u.target} {u.unit}
-                          </button>
-                        ))}
-                      </div>
-                      {form.formState.errors.amountTarget && <p className="text-sm text-destructive">Pick a goal between 2 and 10,000.</p>}
-                    </div>
-                  )}
-                </div>
               </>
             )}
 
-            {watchedType === "weekly" && (
+            {watchedType === "weekly" && !form.watch("useAmount") && (
               <FormField
                 control={form.control}
                 name="timesPerWeek"
@@ -550,13 +520,142 @@ export function HabitFormDialog({
               />
             )}
 
+              <div className="rounded-2xl bg-card p-3 ring-1 ring-border">
+                <FormField
+                  control={form.control}
+                  name="useAmount"
+                  render={({ field }) => (
+                    <label className="flex items-center justify-between gap-3">
+                      <span>
+                        <span className="block text-[15px] font-medium">Track an amount</span>
+                        <span className="block text-xs text-muted-foreground">
+                        {watchedType === "daily"
+                          ? "Like 8 glasses of water or 20 minutes (with a timer)"
+                          : `Like 2 times a ${watchedType === "weekly" ? "week" : watchedType === "monthly" ? "month" : "quarter"}, counted however often you do it`}
+                      </span>
+                      </span>
+                      <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-amount" />
+                    </label>
+                  )}
+                />
+                {form.watch("useAmount") && (
+                  <div className="mt-3 space-y-2.5">
+                    <div className="flex gap-2">
+                      <FormField
+                        control={form.control}
+                        name="amountTarget"
+                        render={({ field }) => (
+                          <Input
+                            type="number"
+                            inputMode="numeric"
+                            min={2}
+                            max={10000}
+                            className="h-11 w-28 rounded-xl text-base"
+                            value={field.value}
+                            onChange={(e) => field.onChange(Math.max(0, Math.round(Number(e.target.value) || 0)))}
+                            data-testid="input-amount-target"
+                          />
+                        )}
+                      />
+                      <FormField
+                        control={form.control}
+                        name="amountUnit"
+                        render={({ field }) => (
+                          <Input className="h-11 flex-1 rounded-xl text-base" placeholder="glasses" maxLength={20} {...field} data-testid="input-amount-unit" />
+                        )}
+                      />
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(watchedType === "daily" ? UNIT_PRESETS : [{ unit: "times", target: 2 }, { unit: "times", target: 3 }, { unit: "min", target: 60 }]).map((u) => (
+                        <button
+                          key={`${u.target}${u.unit}`}
+                          type="button"
+                          onClick={() => {
+                            form.setValue("amountUnit", u.unit);
+                            form.setValue("amountTarget", u.target);
+                          }}
+                          className="pressable rounded-full bg-muted px-2.5 py-1 text-xs font-medium"
+                        >
+                          {u.target} {u.unit}
+                        </button>
+                      ))}
+                    </div>
+                    {form.formState.errors.amountTarget && <p className="text-sm text-destructive">Pick a goal between 2 and 10,000.</p>}
+                  </div>
+                )}
+              </div>
+
+            <div className="space-y-3 rounded-2xl bg-card p-3 ring-1 ring-border" data-testid="habit-extras">
+              <FormField
+                control={form.control}
+                name="writeIn"
+                render={({ field }) => (
+                  <label className="flex items-center justify-between gap-3">
+                    <span>
+                      <span className="block text-[15px] font-medium">Write something when done</span>
+                      <span className="block text-xs text-muted-foreground">Answer a question as you check it off, e.g. "What did I learn?"</span>
+                    </span>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-write-in" />
+                  </label>
+                )}
+              />
+              {form.watch("writeIn") && (
+                <FormField
+                  control={form.control}
+                  name="prompt"
+                  render={({ field }) => (
+                    <Input className="h-11 rounded-xl text-base" placeholder="The question (optional)" maxLength={200} {...field} data-testid="input-prompt" />
+                  )}
+                />
+              )}
+              <FormField
+                control={form.control}
+                name="dayOne"
+                render={({ field }) => (
+                  <label className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
+                    <span>
+                      <span className="block text-[15px] font-medium">Open Day One</span>
+                      <span className="block text-xs text-muted-foreground">Start a Day One journal entry when you check it off</span>
+                    </span>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-day-one" />
+                  </label>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="situational"
+                render={({ field }) => (
+                  <label className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
+                    <span>
+                      <span className="block text-[15px] font-medium">Only when it comes up</span>
+                      <span className="block text-xs text-muted-foreground">Like owning a mistake. Mark "Didn't come up" and it won't count either way.</span>
+                    </span>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-situational" />
+                  </label>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="bonus"
+                render={({ field }) => (
+                  <label className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
+                    <span>
+                      <span className="block text-[15px] font-medium">Bonus habit</span>
+                      <span className="block text-xs text-muted-foreground">Earns credit, but never lowers your grade. Core habits decide the grade.</span>
+                    </span>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-bonus" />
+                  </label>
+                )}
+              />
+            </div>
+
             <FormField
               control={form.control}
               name="categoryId"
               render={({ field }) => (
                 <FormItem>
                   <div className="flex items-center justify-between">
-                    <FormLabel className="text-[13px] text-muted-foreground">Category</FormLabel>
+                    <FormLabel className="text-[13px] text-muted-foreground">Area</FormLabel>
                     <Link href="/settings" className="text-[13px] font-medium text-primary" onClick={() => onOpenChange(false)} data-testid="link-settings-categories">
                       Manage
                     </Link>

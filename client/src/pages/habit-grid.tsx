@@ -39,7 +39,7 @@ import {
 } from "@/components/ui/popover";
 import type { HabitWithCompletions, Category, Habit, SkippedPeriod } from "@shared/schema";
 
-type HabitType = "daily" | "weekly" | "monthly";
+type HabitType = import("@shared/schema").HabitType;
 
 interface HabitGridPageProps {
   type: HabitType;

@@ -3,8 +3,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
-import { dateKey, isDone, isScheduled, tapChanges, wouldComplete } from "@/lib/periods";
+import { dateKey, isDone, isScheduled, periodWord, tapChanges, wouldComplete } from "@/lib/periods";
 import { openAmount } from "@/lib/amount";
+import { openWriteIn } from "@/lib/writeIn";
 import type { Category, Habit, HabitCompletion, HabitType, HabitWithCompletions, SkippedPeriod, User } from "@shared/schema";
 
 export type HabitInput = {
@@ -18,6 +19,15 @@ export type HabitInput = {
   timeOfDay?: string | null;
   amount?: { target: number; unit: string } | null;
   after?: string | null;
+  situational?: boolean;
+  prompt?: string | null;
+  dayOne?: boolean;
+  bonus?: boolean;
+};
+
+export type ImportPayload = {
+  categories: { name: string; color: string; emoji?: string | null; description?: string | null }[];
+  habits: (HabitInput & { category?: string | null })[];
 };
 
 function refreshStats() {
@@ -50,7 +60,7 @@ export function useHabits() {
   );
 
   const skippedByType = useMemo(() => {
-    const m: Record<HabitType, Set<string>> = { daily: new Set(), weekly: new Set(), monthly: new Set() };
+    const m: Record<HabitType, Set<string>> = { daily: new Set(), weekly: new Set(), monthly: new Set(), quarterly: new Set() };
     for (const s of skippedQ.data ?? []) m[s.type]?.add(s.dateKey);
     return m;
   }, [skippedQ.data]);
@@ -132,8 +142,12 @@ export function useHabits() {
   };
 
   const doTap = (habit: HabitWithCompletions, key: string) => {
-    if (habit.amount && habit.type === "daily") {
+    if (habit.amount) {
       openAmount(habit.id, key);
+      return;
+    }
+    if (habit.prompt || habit.dayOne) {
+      openWriteIn(habit.id, key);
       return;
     }
     const ch = tapChanges(habit, key);
@@ -176,7 +190,7 @@ export function useHabits() {
   const markMissed = (habit: HabitWithCompletions, key: string, missed = true) => {
     miss.mutate({ habitId: habit.id, key, missed });
     if (!missed) return;
-    const when = habit.type === "daily" ? (key === dateKey(new Date()) ? "today" : "that day") : `this ${habit.type === "weekly" ? "week" : "month"}`;
+    const when = periodWord(habit.type, key);
     toast({
       title: `${habit.emoji} ${habit.title}: not ${when}`,
       description: "Counted as missed. Tomorrow's a fresh start.",
@@ -188,6 +202,78 @@ export function useHabits() {
       ) as any,
     });
   };
+
+  // Write-in habits: check off with what you wrote.
+  const setText = useMutation({
+    mutationFn: (v: { habitId: string; date: string; text: string }) => apiRequest("POST", "/api/completions/text", v),
+    onMutate: async ({ habitId, date, text }) => {
+      haptic();
+      await queryClient.cancelQueries({ queryKey: ["/api/habits"] });
+      const prev = queryClient.getQueryData<HabitWithCompletions[]>(["/api/habits"]);
+      queryClient.setQueryData<HabitWithCompletions[]>(["/api/habits"], (old) =>
+        old?.map((h) =>
+          h.id !== habitId
+            ? h
+            : { ...h, completions: [...h.completions.filter((c) => c.date !== date), { id: `tmp-${date}`, habitId, date, completed: true, ...(text.trim() ? { text: text.trim() } : {}) }] },
+        ),
+      );
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && queryClient.setQueryData(["/api/habits"], ctx.prev),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      refreshStats();
+    },
+  });
+
+  // Situational habits: "didn't come up" makes the period neutral (not done, not missed).
+  const noChance = useMutation({
+    mutationFn: (v: { habitId: string; key: string; on: boolean }) => apiRequest("POST", "/api/habits/nochance", v),
+    onMutate: async ({ habitId, key, on }) => {
+      haptic();
+      await queryClient.cancelQueries({ queryKey: ["/api/habits"] });
+      const prev = queryClient.getQueryData<HabitWithCompletions[]>(["/api/habits"]);
+      queryClient.setQueryData<HabitWithCompletions[]>(["/api/habits"], (old) =>
+        old?.map((h) => {
+          if (h.id !== habitId) return h;
+          const set = new Set(h.noChance ?? []);
+          if (on) set.add(key);
+          else set.delete(key);
+          return { ...h, noChance: Array.from(set).sort(), completions: on ? h.completions.filter((c) => c.date !== key) : h.completions };
+        }),
+      );
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && queryClient.setQueryData(["/api/habits"], ctx.prev),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      refreshStats();
+    },
+  });
+
+  const markNoChance = (habit: HabitWithCompletions, key: string, on = true) => {
+    noChance.mutate({ habitId: habit.id, key, on });
+    if (!on) return;
+    toast({
+      title: `${habit.emoji} ${habit.title}: didn't come up ${periodWord(habit.type, key)}`,
+      description: "It won't count for or against you.",
+      duration: 5000,
+      action: createElement(
+        ToastAction,
+        { altText: "Undo", onClick: () => noChance.mutate({ habitId: habit.id, key, on: false }), "data-testid": "button-undo-nochance" } as any,
+        "Undo",
+      ) as any,
+    });
+  };
+
+  const importHabits = useMutation({
+    mutationFn: async (payload: ImportPayload) => (await apiRequest("POST", "/api/habits/import", payload)).json() as Promise<{ added: number; categories: number }>,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/categories"] });
+      refreshStats();
+    },
+  });
 
   const toggleSkip = useMutation({
     mutationFn: (v: { dateKey: string; type: HabitType }) => apiRequest("POST", "/api/skipped-periods/toggle", v),
@@ -341,6 +427,14 @@ export function useHabits() {
     pauseHabit,
     patchHabit,
     markMissed,
+    markNoChance,
+    /** Write-in habits: check off with an answer. */
+    saveText: (habit: HabitWithCompletions, key: string, text: string) => {
+      const was = isDone(habit, key);
+      setText.mutate({ habitId: habit.id, date: key, text });
+      if (!was) offerNext(habit, key);
+    },
+    importHabits,
     reorder,
     notes: notesQ.data ?? {},
     setNote,

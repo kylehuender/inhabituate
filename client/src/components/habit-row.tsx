@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { Ban, BarChart3, Check, Pencil, Trash2 } from "lucide-react";
+import { Ban, BarChart3, Check, CircleSlash, Pencil, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { openHabitEditor, requestDeleteHabit, setOpenRow, useOpenRow } from "@/lib/habitEditor";
 import { haptic } from "@/lib/useHabits";
@@ -70,8 +70,11 @@ const RIGHT_OPEN = ACTION_W; // swipe right: Stats
  * Swipe left reveals Edit and Delete, swipe right reveals Stats, and
  * holding opens the edit sheet. Vertical drags are left to the page.
  */
+/** Narrower buttons when four share the row. */
+export const actionWidth = (leftActions: number) => (leftActions >= 4 ? 68 : ACTION_W);
+
 function useRowGestures(habitId: string, leftActions = 2) {
-  const LEFT_OPEN = -ACTION_W * leftActions; // swipe left: (Skip +) Edit + Delete
+  const LEFT_OPEN = -actionWidth(leftActions) * leftActions; // swipe left: (Didn't come up +) (Not today +) Edit + Delete
   const openRow = useOpenRow();
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -193,19 +196,21 @@ function SwipeAction({
   className,
   onClick,
   testId,
+  width = ACTION_W,
 }: {
   label: string;
   icon: ReactNode;
   className: string;
   onClick: () => void;
   testId: string;
+  width?: number;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      className={cn("flex h-full flex-col items-center justify-center gap-1 text-[12px] font-semibold text-white", className)}
-      style={{ width: ACTION_W }}
+      className={cn("flex h-full flex-col items-center justify-center gap-1 px-1 text-center text-[12px] font-semibold leading-tight text-white", className)}
+      style={{ width }}
       data-testid={testId}
     >
       {icon}
@@ -230,6 +235,7 @@ export function HabitRow({
   leaveOnCheck = false,
   progress,
   onMiss,
+  onNoChance,
 }: {
   habit: HabitWithCompletions;
   checked: boolean;
@@ -242,12 +248,16 @@ export function HabitRow({
   progress?: Progress;
   /** Adds a "Not today" swipe action: marks the habit missed for this period. */
   onMiss?: () => void;
+  /** Situational habits: "Didn't come up" (neutral for grades). */
+  onNoChance?: () => void;
 }) {
   const [leaving, setLeaving] = useState(false);
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
   const [, navigate] = useLocation();
   const shown = optimistic ?? checked;
-  const gest = useRowGestures(habit.id, onMiss ? 3 : 2);
+  const leftCount = 2 + (onMiss ? 1 : 0) + (onNoChance ? 1 : 0);
+  const aw = actionWidth(leftCount);
+  const gest = useRowGestures(habit.id, leftCount);
 
   const handle = () => {
     if (disabled || leaving) return;
@@ -280,6 +290,19 @@ export function HabitRow({
             testId={`swipe-stats-${habit.id}`}
           />
           <div className="flex">
+            {onNoChance && (
+              <SwipeAction
+                label="Didn't come up"
+                icon={<CircleSlash className="h-5 w-5" />}
+                className="bg-sky-600"
+                width={aw}
+                onClick={() => {
+                  gest.close();
+                  onNoChance();
+                }}
+                testId={`swipe-nochance-${habit.id}`}
+              />
+            )}
             {onMiss && (
               <SwipeAction
                 label="Not today"
@@ -290,6 +313,7 @@ export function HabitRow({
                   onMiss();
                 }}
                 testId={`swipe-miss-${habit.id}`}
+              width={aw}
               />
             )}
             <SwipeAction
@@ -298,6 +322,7 @@ export function HabitRow({
               className="bg-slate-500"
               onClick={() => openHabitEditor(habit.id)}
               testId={`swipe-edit-${habit.id}`}
+              width={aw}
             />
             <SwipeAction
               label="Delete"
@@ -305,6 +330,7 @@ export function HabitRow({
               className="bg-destructive"
               onClick={() => requestDeleteHabit(habit.id)}
               testId={`swipe-delete-${habit.id}`}
+              width={aw}
             />
           </div>
         </div>

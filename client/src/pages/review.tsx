@@ -2,6 +2,8 @@ import { useMemo } from "react";
 import { Link } from "wouter";
 import { CalendarCheck2, CheckCheck, Flame, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import { PageBody, PageHeader, SectionTitle, YearPill } from "@/components/app-shell";
+import { areaYearStat } from "@/lib/areas";
+import { cn } from "@/lib/utils";
 import { GradeChip, GradeRing } from "@/components/grade-ring";
 import { HabitIcon } from "@/components/habit-row";
 import { useYear } from "@/components/year-provider";
@@ -12,7 +14,7 @@ import { applyCurve, calculateGrade, gradeHex } from "@/lib/gradeUtils";
 import { dateKey, dailyAverage, habitStreaks, habitYearStat, unitName, type Stat } from "@/lib/periods";
 import type { HabitType, HabitWithCompletions } from "@shared/schema";
 
-const TYPE_LABEL: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
+const TYPE_LABEL: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly" };
 
 const avg = (xs: number[]) => (xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : 0);
 
@@ -34,19 +36,24 @@ export default function ReviewPage() {
     for (const h of habits) stats.set(h.id, habitYearStat(h, year, skippedByType[h.type], curve, now));
     const graded = habits.filter((h) => stats.get(h.id)!.total > 0);
 
-    const byType = (["daily", "weekly", "monthly"] as HabitType[]).map((t) => {
-      const list = graded.filter((h) => h.type === t);
-      return { type: t, count: list.length, pct: avg(list.map((h) => stats.get(h.id)!.pct)) };
-    });
+    const byType = (["daily", "weekly", "monthly", "quarterly"] as HabitType[])
+      .map((t) => {
+        const list = graded.filter((h) => h.type === t);
+        return { type: t, count: list.length, pct: avg(list.map((h) => stats.get(h.id)!.pct)) };
+      })
+      .filter((t) => t.type !== "quarterly" || t.count > 0);
 
-    const catMap = new Map<string, { name: string; color: string; pcts: number[] }>();
+    // Each area's grade: every graded period of its core habits, pooled.
+    const catMap = new Map<string, { name: string; color: string; emoji: string; list: HabitWithCompletions[] }>();
     for (const h of graded) {
       const key = h.category?.id ?? "none";
-      const entry = catMap.get(key) ?? { name: h.category?.name ?? "No category", color: h.category?.color ?? "#8A9690", pcts: [] };
-      entry.pcts.push(stats.get(h.id)!.pct);
+      const entry = catMap.get(key) ?? { name: h.category?.name ?? "No area", color: h.category?.color ?? "#8A9690", emoji: h.category?.emoji ?? "", list: [] };
+      entry.list.push(h);
       catMap.set(key, entry);
     }
-    const categories = Array.from(catMap.values()).map((c) => ({ ...c, pct: avg(c.pcts) })).sort((a, b) => b.pct - a.pct);
+    const categories = Array.from(catMap.values())
+      .map((c) => ({ ...c, pct: areaYearStat(c.list, year, skippedByType, curve, now).pct }))
+      .sort((a, b) => b.pct - a.pct);
 
     // Rank habits with at least a few graded periods so one lucky day doesn't top the list.
     const ranked = graded
@@ -150,7 +157,7 @@ export default function ReviewPage() {
             </section>
 
             <SectionTitle>By frequency</SectionTitle>
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className={cn("grid gap-2.5", data.byType.length > 3 ? "grid-cols-4" : "grid-cols-3")}>
               {data.byType.map((t) => (
                 <div key={t.type} className="flex flex-col items-center gap-1.5 rounded-2xl bg-card p-3 shadow-sm ring-1 ring-border/50">
                   <GradeRing percentage={t.pct} size={56} empty={t.count === 0} />
@@ -161,13 +168,13 @@ export default function ReviewPage() {
 
             {data.categories.length > 0 && (
               <>
-                <SectionTitle>By category</SectionTitle>
+                <SectionTitle>By area</SectionTitle>
                 <section className="space-y-3 rounded-2xl bg-card p-4 shadow-sm ring-1 ring-border/50" data-testid="review-categories">
                   {data.categories.map((c) => (
                     <div key={c.name}>
                       <div className="mb-1 flex items-center justify-between text-sm">
                         <span className="flex items-center gap-2 font-medium">
-                          <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />
+                          {c.emoji ? <span>{c.emoji}</span> : <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />}
                           {c.name}
                         </span>
                         <span className="tabular font-semibold" style={{ color: gradeHex(c.pct) }}>

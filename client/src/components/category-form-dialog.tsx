@@ -30,6 +30,8 @@ const COLOR_OPTIONS = [
 const categoryFormSchema = z.object({
   name: z.string().min(1, "Name is required").max(50),
   color: z.string().min(1, "Please select a color"),
+  emoji: z.string().max(16),
+  description: z.string().max(200),
 });
 
 type CategoryFormValues = z.infer<typeof categoryFormSchema>;
@@ -56,6 +58,8 @@ export function CategoryFormDialog({
     defaultValues: {
       name: "",
       color: "",
+      emoji: "",
+      description: "",
     },
   });
 
@@ -66,11 +70,15 @@ export function CategoryFormDialog({
         form.reset({
           name: category.name,
           color: category.color,
+          emoji: category.emoji ?? "",
+          description: category.description ?? "",
         });
       } else {
         form.reset({
           name: "",
           color: "",
+          emoji: "",
+          description: "",
         });
       }
     }
@@ -91,9 +99,9 @@ export function CategoryFormDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogSheetContent className="max-w-md">
         <DialogHeader>
-          <DialogTitle>{isEditing ? "Edit Category" : "Create New Category"}</DialogTitle>
+          <DialogTitle>{isEditing ? "Edit area" : "New life area"}</DialogTitle>
           <DialogDescription>
-            {isEditing ? "Update your category details below." : "Create a category to organize your habits. Choose a color and give it a name."}
+            {isEditing ? "Update this area's details." : "An area groups habits around something you value, like Relationships or Health."}
           </DialogDescription>
         </DialogHeader>
         
@@ -146,6 +154,33 @@ export function CategoryFormDialog({
               )}
             />
 
+            <div className="flex gap-2">
+              <FormField
+                control={form.control}
+                name="emoji"
+                render={({ field }) => (
+                  <FormItem className="w-20">
+                    <FormLabel>Emoji</FormLabel>
+                    <FormControl>
+                      <Input placeholder="🧭" maxLength={16} className="text-center text-lg" {...field} data-testid="input-category-emoji" />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="description"
+                render={({ field }) => (
+                  <FormItem className="flex-1">
+                    <FormLabel>What it's about (optional)</FormLabel>
+                    <FormControl>
+                      <Input placeholder="e.g. Live intentionally" maxLength={200} {...field} data-testid="input-category-description" />
+                    </FormControl>
+                  </FormItem>
+                )}
+              />
+            </div>
+
             <div className="flex justify-end gap-2 pt-4">
               <Button
                 type="button"
@@ -156,7 +191,7 @@ export function CategoryFormDialog({
                 Cancel
               </Button>
               <Button type="submit" disabled={isLoading} data-testid="button-save-category">
-                {isLoading ? "Saving..." : isEditing ? "Update Category" : "Create Category"}
+                {isLoading ? "Saving..." : isEditing ? "Save" : "Add area"}
               </Button>
             </div>
           </form>

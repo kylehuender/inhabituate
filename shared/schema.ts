@@ -1,12 +1,16 @@
 // Data types shared across the app. Everything is stored on the device
 // (see client/src/lib/localApi.ts) so these are plain TypeScript types.
 
-export type HabitType = "daily" | "weekly" | "monthly";
+export type HabitType = "daily" | "weekly" | "monthly" | "quarterly";
 
 export type Category = {
   id: string;
   name: string;
   color: string;
+  /** An optional emoji shown with the area's name. */
+  emoji?: string | null;
+  /** What this area is about ("Live intentionally rather than reactively"). */
+  description?: string | null;
 };
 
 export type InsertCategory = Omit<Category, "id">;
@@ -31,12 +35,22 @@ export type Habit = {
   why?: string | null;
   /** Daily habits: when in the day it usually happens (groups Today into routines). */
   timeOfDay?: TimeOfDay | null;
-  /** Daily habits: an amount to reach each day, e.g. 8 glasses or 20 minutes. */
+  /** An amount to reach each period, e.g. 8 glasses a day, 20 minutes a day, or 2 times a week. */
   amount?: HabitAmount | null;
   /** Habit stacking: the habit this one follows ("after coffee, journal"). */
   after?: string | null;
   /** Periods (day/week/month keys) marked "not happening": counted as missed right away. */
   missedOn?: string[];
+  /** Only possible when a situation comes up ("own a mistake when one occurs"). */
+  situational?: boolean;
+  /** Periods where a situational habit had no chance to happen: neither done nor missed. */
+  noChance?: string[];
+  /** Write-in habits: a question answered when checking it off ("What did you learn?"). */
+  prompt?: string | null;
+  /** Offer to open Day One with a new entry when checking it off. */
+  dayOne?: boolean;
+  /** Bonus habits earn credit but never lower your daily grade. */
+  bonus?: boolean;
 };
 
 export type TimeOfDay = "morning" | "afternoon" | "evening";
@@ -56,6 +70,8 @@ export type HabitCompletion = {
   completed: boolean;
   /** Amount habits: how much was done that day (completed once it reaches the target). */
   value?: number;
+  /** Write-in habits: what you wrote. */
+  text?: string;
 };
 
 export type SkippedPeriod = {
@@ -102,6 +118,8 @@ export type User = {
   accent?: string | null;
   /** Home Screen icon name (see lib/themes.ts). */
   appIcon?: string | null;
+  /** Weekly focus area: rotate through areas, stick to one, or off. */
+  focusArea?: { mode: "rotate" | "fixed" | "off"; categoryId?: string | null } | null;
   /** AI coach letters (the API key is kept separately and never backed up). */
   ai?: { enabled?: boolean; letters?: { week: string; text: string; at: string }[] } | null;
 };

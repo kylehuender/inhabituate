@@ -24,7 +24,7 @@ export function TabBar() {
     >
       <div className="mx-auto flex max-w-xl items-stretch justify-around" style={{ height: TAB_BAR_HEIGHT }}>
         {tabs.map((t) => {
-          const active = t.href === "/" ? location === "/" : location.startsWith(t.href);
+          const active = t.href === "/" ? location === "/" : location.startsWith(t.href) || (t.href === "/monthly" && location.startsWith("/quarterly"));
           return (
             <Link
               key={t.href}

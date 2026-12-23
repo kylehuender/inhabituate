@@ -196,7 +196,7 @@ function habitsView(data: LocalData): HabitWithCompletions[] {
   }));
 }
 
-const HABIT_TYPES: HabitType[] = ["daily", "weekly", "monthly"];
+const HABIT_TYPES: HabitType[] = ["daily", "weekly", "monthly", "quarterly"];
 
 function pickHabitFields(body: any): Partial<Habit> {
   const out: Partial<Habit> = {};
@@ -220,6 +220,10 @@ function pickHabitFields(body: any): Partial<Habit> {
     out.amount = t >= 2 && t <= 10000 && unit ? { target: t, unit } : null;
   }
   if (body && "after" in body) out.after = typeof body.after === "string" && body.after ? body.after : null;
+  if (body && "situational" in body) out.situational = !!body.situational;
+  if (body && "dayOne" in body) out.dayOne = !!body.dayOne;
+  if (body && "bonus" in body) out.bonus = !!body.bonus;
+  if (body && "prompt" in body) out.prompt = typeof body.prompt === "string" && body.prompt.trim() ? body.prompt.trim().slice(0, 200) : null;
   if (body && Array.isArray(body.pauses)) {
     out.pauses = body.pauses
       .filter((x: any) => typeof x?.from === "string" && (x.to === null || typeof x.to === "string"))
@@ -242,6 +246,40 @@ function overallStats(data: LocalData, year: number) {
   }
   return { percentage, totalCompleted: avg.completed, totalHabits: habits.length };
 }
+
+/** Build a new habit from request fields (shared by create and import). */
+function newHabit(data: LocalData, fields: Partial<Habit>, order: number): Habit {
+  return {
+    id: uid(),
+    title: fields.title!,
+    emoji: fields.emoji!,
+    type: fields.type!,
+    categoryId: fields.categoryId ?? null,
+    createdAt: todayKey(),
+    order,
+    ...(fields.days !== undefined ? { days: fields.days } : {}),
+    ...(fields.timesPerWeek !== undefined ? { timesPerWeek: fields.timesPerWeek } : {}),
+    ...(fields.why ? { why: fields.why } : {}),
+    ...(fields.timeOfDay ? { timeOfDay: fields.timeOfDay } : {}),
+    ...(fields.amount ? { amount: fields.amount } : {}),
+    ...(fields.after && data.habits.some((h) => h.id === fields.after) ? { after: fields.after } : {}),
+    ...(fields.situational ? { situational: true } : {}),
+    ...(fields.dayOne ? { dayOne: true } : {}),
+    ...(fields.bonus ? { bonus: true } : {}),
+    ...(fields.prompt ? { prompt: fields.prompt } : {}),
+  };
+}
+
+function pickCategoryFields(body: any): Partial<Category> {
+  const out: Partial<Category> = {};
+  if (typeof body?.name === "string") out.name = body.name.trim().slice(0, 60);
+  if (typeof body?.color === "string") out.color = body.color;
+  if (body && "emoji" in body) out.emoji = typeof body.emoji === "string" && body.emoji ? body.emoji : null;
+  if (body && "description" in body) out.description = typeof body.description === "string" && body.description.trim() ? body.description.trim().slice(0, 200) : null;
+  return out;
+}
+
+const nextOrder = (data: LocalData) => Math.max(-1, ...data.habits.map((h, i) => h.order ?? i)) + 1;
 
 function handle(method: string, url: URL, body: any): { status: number; json?: unknown } {
   const data = loadData();
@@ -267,6 +305,7 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
       "accent",
       "appIcon",
       "ai",
+      "focusArea",
     ] as const;
     const profile = { ...data.profile };
     for (const k of allowed) if (body && k in body) (profile as any)[k] = body[k];
@@ -295,6 +334,52 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
       return { status: 200, json: updated };
     }
 
+    if (id === "nochance" && method === "POST") {
+      const { habitId, key, on } = body ?? {};
+      const habit = data.habits.find((h) => h.id === habitId);
+      if (!habit) throw new HttpError(404, "Habit not found");
+      if (typeof key !== "string") throw new HttpError(400, "key is required");
+      const set = new Set(habit.noChance ?? []);
+      if (on) set.add(key);
+      else set.delete(key);
+      const updated = { ...habit, noChance: Array.from(set).sort() };
+      saveData({
+        ...data,
+        habits: data.habits.map((h) => (h.id === habitId ? updated : h)),
+        completions: on ? data.completions.filter((c) => !(c.habitId === habitId && c.date === key)) : data.completions,
+      });
+      return { status: 200, json: updated };
+    }
+
+    if (id === "import" && method === "POST") {
+      // Adds areas and habits in one go. Areas are matched by name (case-insensitive).
+      const cats = [...data.categories];
+      const byName = new Map(cats.map((c) => [c.name.toLowerCase(), c]));
+      for (const c of Array.isArray(body?.categories) ? body.categories : []) {
+        const f = pickCategoryFields(c);
+        if (!f.name) continue;
+        const found = byName.get(f.name.toLowerCase());
+        if (found) {
+          Object.assign(found, { ...(f.description && !found.description ? { description: f.description } : {}), ...(f.emoji && !found.emoji ? { emoji: f.emoji } : {}) });
+        } else {
+          const cat: Category = { id: uid(), name: f.name, color: f.color || "#64748b", emoji: f.emoji ?? null, description: f.description ?? null };
+          cats.push(cat);
+          byName.set(cat.name.toLowerCase(), cat);
+        }
+      }
+      let order = nextOrder(data);
+      const added: Habit[] = [];
+      for (const raw of Array.isArray(body?.habits) ? body.habits : []) {
+        const f = pickHabitFields(raw);
+        if (!f.title || !f.type) continue;
+        f.emoji = f.emoji || "✅";
+        if (typeof raw.category === "string") f.categoryId = byName.get(raw.category.toLowerCase())?.id ?? null;
+        added.push(newHabit(data, f, order++));
+      }
+      saveData({ ...data, categories: cats.map((c) => ({ ...c })), habits: [...data.habits, ...added] });
+      return { status: 201, json: { added: added.length, categories: cats.length - data.categories.length } };
+    }
+
     if (id === "reorder" && method === "POST") {
       const ids: string[] = Array.isArray(body?.ids) ? body.ids : [];
       const pos = new Map(ids.map((x, i) => [x, i]));
@@ -319,21 +404,7 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     if (!id && method === "POST") {
       const fields = pickHabitFields(body);
       if (!fields.title || !fields.emoji || !fields.type) throw new HttpError(400, "Invalid data");
-      const habit: Habit = {
-        id: uid(),
-        title: fields.title,
-        emoji: fields.emoji,
-        type: fields.type,
-        categoryId: fields.categoryId ?? null,
-        createdAt: todayKey(),
-        order: Math.max(-1, ...data.habits.map((h, i) => h.order ?? i)) + 1,
-        ...(fields.days !== undefined ? { days: fields.days } : {}),
-        ...(fields.timesPerWeek !== undefined ? { timesPerWeek: fields.timesPerWeek } : {}),
-        ...(fields.why ? { why: fields.why } : {}),
-        ...(fields.timeOfDay ? { timeOfDay: fields.timeOfDay } : {}),
-        ...(fields.amount ? { amount: fields.amount } : {}),
-        ...(fields.after && data.habits.some((h) => h.id === fields.after) ? { after: fields.after } : {}),
-      };
+      const habit = newHabit(data, fields, nextOrder(data));
       saveData({ ...data, habits: [...data.habits, habit] });
       return { status: 201, json: habit };
     }
@@ -374,18 +445,15 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     if (!id && method === "GET") return { status: 200, json: data.categories };
     if (!id && method === "POST") {
       if (!body?.name || !body?.color) throw new HttpError(400, "Invalid data");
-      const category: Category = { id: uid(), name: String(body.name).trim(), color: String(body.color) };
+      const f = pickCategoryFields(body);
+      const category: Category = { id: uid(), name: f.name!, color: f.color!, ...(f.emoji ? { emoji: f.emoji } : {}), ...(f.description ? { description: f.description } : {}) };
       saveData({ ...data, categories: [...data.categories, category] });
       return { status: 201, json: category };
     }
     const existing = data.categories.find((c) => c.id === id);
     if (!existing) throw new HttpError(404, "Category not found");
     if (method === "PATCH") {
-      const updated = {
-        ...existing,
-        ...(typeof body?.name === "string" ? { name: body.name.trim() } : {}),
-        ...(typeof body?.color === "string" ? { color: body.color } : {}),
-      };
+      const updated = { ...existing, ...pickCategoryFields(body) };
       saveData({ ...data, categories: data.categories.map((c) => (c.id === id ? updated : c)) });
       return { status: 200, json: updated };
     }
@@ -431,6 +499,18 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     const rest = data.completions.filter((c) => !(c.habitId === habitId && c.date === date));
     const completion: HabitCompletion = { id: uid(), habitId, date, completed: value >= target, value };
     saveData({ ...data, completions: value > 0 ? [...rest, completion] : rest });
+    return { status: 200, json: completion };
+  }
+
+  if (path === "/api/completions/text" && method === "POST") {
+    // Write-in habits: check off with an answer (empty text keeps the check, drops the answer).
+    const { habitId, date } = body ?? {};
+    if (!data.habits.some((h) => h.id === habitId)) throw new HttpError(404, "Habit not found");
+    if (typeof date !== "string") throw new HttpError(400, "date is required");
+    const text = typeof body?.text === "string" ? body.text.trim().slice(0, 2000) : "";
+    const rest = data.completions.filter((c) => !(c.habitId === habitId && c.date === date));
+    const completion: HabitCompletion = { id: uid(), habitId, date, completed: true, ...(text ? { text } : {}) };
+    saveData({ ...data, completions: [...rest, completion] });
     return { status: 200, json: completion };
   }
 

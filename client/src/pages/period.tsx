@@ -18,6 +18,7 @@ import {
   isPausedIn,
   isScheduled,
   isMissedOn,
+  isNoChance,
   makeStat,
   progressIn,
   periodFor,
@@ -31,8 +32,8 @@ import HabitGridPage from "@/pages/habit-grid";
 import { DayNote } from "@/components/day-note";
 import type { HabitType } from "@shared/schema";
 
-const TITLES: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
-const UNIT: Record<HabitType, string> = { daily: "day", weekly: "week", monthly: "month" };
+const TITLES: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly" };
+const UNIT: Record<HabitType, string> = { daily: "day", weekly: "week", monthly: "month", quarterly: "quarter" };
 const VIEW_KEY = "inhabituate-period-view";
 
 function defaultPeriod(type: HabitType, year: number, now: Date): Period {
@@ -46,7 +47,7 @@ function defaultPeriod(type: HabitType, year: number, now: Date): Period {
 export default function PeriodPage({ type }: { type: HabitType }) {
   const now = new Date();
   const { selectedYear, setSelectedYear } = useYear();
-  const { habits, curve, skippedByType, tap, toggleSkip, markMissed, isLoading } = useHabits();
+  const { habits, curve, skippedByType, tap, toggleSkip, markMissed, markNoChance, isLoading } = useHabits();
   const [view, setView] = useState<"list" | "grid">(() => (localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list"));
 
   const current = periodFor(type, now);
@@ -86,7 +87,7 @@ export default function PeriodPage({ type }: { type: HabitType }) {
     let total = 0;
     let completed = 0;
     for (const h of list) {
-      if (!isScheduled(h, key)) continue;
+      if (!isScheduled(h, key) || h.bonus) continue;
       total++;
       if (isDone(h, key)) completed++;
     }
@@ -95,7 +96,7 @@ export default function PeriodPage({ type }: { type: HabitType }) {
 
   /** Why a habit isn't due in the selected period, if it isn't. */
   const notDueReason = (h: (typeof list)[number]): string | null => {
-    if (isScheduled(h, sel.key)) return null;
+    if (isScheduled(h, sel.key) || isNoChance(h, sel.key)) return null;
     if (sel.key < createdKey(h)) return `Added ${periodFromKey("daily", h.createdAt).label}`;
     if (isPausedIn(h, sel)) return "Paused";
     return `Not due on ${sel.start.toLocaleDateString(undefined, { weekday: "long" })}s`;
@@ -136,6 +137,18 @@ export default function PeriodPage({ type }: { type: HabitType }) {
     <>
       <PageHeader
         title={TITLES[type]}
+        eyebrow={
+          type === "monthly" || type === "quarterly" ? (
+            <span className="inline-flex gap-3 normal-case tracking-normal">
+              <Link href="/monthly" className={type === "monthly" ? "text-primary" : ""} data-testid="link-monthly">
+                Monthly
+              </Link>
+              <Link href="/quarterly" className={type === "quarterly" ? "text-primary" : ""} data-testid="link-quarterly">
+                Quarterly
+              </Link>
+            </span>
+          ) : undefined
+        }
         right={
           <>
             {viewToggle}
@@ -242,6 +255,7 @@ export default function PeriodPage({ type }: { type: HabitType }) {
                     const yearStat = habitYearStat(h, selectedYear, skipped, curve, now);
                     const done = isDone(h, sel.key);
                     const given = !done && isMissedOn(h, sel.key);
+                    const noChance = !done && isNoChance(h, sel.key);
                     return (
                       <HabitRow
                         key={h.id}
@@ -254,11 +268,18 @@ export default function PeriodPage({ type }: { type: HabitType }) {
                             <span className="font-medium text-orange-600" data-testid={`text-not-happening-${h.id}`}>
                               Not happening · tap to undo
                             </span>
+                          ) : noChance ? (
+                            <span className="font-medium text-sky-600" data-testid={`text-no-chance-${h.id}`}>
+                              Didn't come up · tap to undo
+                            </span>
+                          ) : h.bonus ? (
+                            <span className="text-amber-600">⭐ Bonus</span>
                           ) : undefined)
                         }
                         progress={progressIn(h, sel.key)}
-                        onToggle={() => (given ? markMissed(h, sel.key, false) : tap(h, sel.key))}
-                        onMiss={!isFuture && !reason && !done && !given ? () => markMissed(h, sel.key) : undefined}
+                        onToggle={() => (given ? markMissed(h, sel.key, false) : noChance ? markNoChance(h, sel.key, false) : tap(h, sel.key))}
+                        onMiss={!isFuture && !reason && !done && !given && !noChance ? () => markMissed(h, sel.key) : undefined}
+                        onNoChance={h.situational && !isFuture && !reason && !done && !given && !noChance ? () => markNoChance(h, sel.key) : undefined}
                         trailing={
                           <Link href={`/habits/${h.id}`} className="pressable rounded-full" aria-label={`${h.title} details`} data-testid={`link-habit-${h.id}`}>
                             <GradeChip percentage={yearStat.pct} empty={yearStat.total === 0} />

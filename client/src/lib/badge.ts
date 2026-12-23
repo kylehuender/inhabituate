@@ -16,7 +16,7 @@ export function useAppBadge() {
   const today = dateKey(new Date());
   const left = skippedByType.daily.has(today)
     ? 0
-    : habits.filter((h) => h.type === "daily" && isScheduled(h, today) && !isDone(h, today) && !isMissedOn(h, today)).length;
+    : habits.filter((h) => h.type === "daily" && !h.bonus && isScheduled(h, today) && !isDone(h, today) && !isMissedOn(h, today)).length;
 
   useEffect(() => {
     const nav = navigator as BadgeNavigator;

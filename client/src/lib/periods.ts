@@ -5,6 +5,7 @@
 //   weekly  "2027-W01"  ISO week: Monday–Sunday, numbered by its ISO year,
 //                       so Jan 1–3 2027 belong to 2026-W53.
 //   monthly "2027-01"
+//   quarterly "2027-Q1"
 // Keys of one type sort correctly as plain strings.
 
 import type { HabitType, HabitWithCompletions } from "@shared/schema";
@@ -99,6 +100,23 @@ function makeWeek(year: number, week: number): Period {
   };
 }
 
+function makeQuarter(year: number, q: number): Period {
+  // q is 0-based and may overflow (shiftPeriod).
+  const y = year + Math.floor(q / 4);
+  const qq = ((q % 4) + 4) % 4;
+  const start = new Date(y, qq * 3, 1);
+  const end = new Date(y, qq * 3 + 3, 0);
+  return {
+    type: "quarterly",
+    key: `${y}-Q${qq + 1}`,
+    start,
+    end,
+    short: `Q${qq + 1}`,
+    label: `Q${qq + 1} ${y}`,
+    sub: `${MONTHS[qq * 3]} – ${MONTHS[qq * 3 + 2]}`,
+  };
+}
+
 function makeMonth(year: number, month: number): Period {
   return {
     type: "monthly",
@@ -117,6 +135,7 @@ export function periodFor(type: HabitType, date: Date): Period {
     const { year, week } = isoWeek(date);
     return makeWeek(year, week);
   }
+  if (type === "quarterly") return makeQuarter(date.getFullYear(), Math.floor(date.getMonth() / 3));
   return makeMonth(date.getFullYear(), date.getMonth());
 }
 
@@ -130,6 +149,10 @@ export function periodFromKey(type: HabitType, key: string): Period {
     const [y, w] = key.split("-W").map(Number);
     return makeWeek(y, w);
   }
+  if (type === "quarterly") {
+    const [y, q] = key.split("-Q").map(Number);
+    return makeQuarter(y, (q || 1) - 1);
+  }
   const [y, m] = key.split("-").map(Number);
   return makeMonth(y, m - 1);
 }
@@ -142,6 +165,8 @@ export function periodsInYear(type: HabitType, year: number): Period[] {
   } else if (type === "weekly") {
     const n = weeksInIsoYear(year);
     for (let w = 1; w <= n; w++) out.push(makeWeek(year, w));
+  } else if (type === "quarterly") {
+    for (let q = 0; q < 4; q++) out.push(makeQuarter(year, q));
   } else {
     for (let m = 0; m < 12; m++) out.push(makeMonth(year, m));
   }
@@ -151,6 +176,7 @@ export function periodsInYear(type: HabitType, year: number): Period[] {
 export function shiftPeriod(p: Period, by: number): Period {
   if (p.type === "daily") return makeDay(addDays(p.start, by));
   if (p.type === "weekly") return periodFor("weekly", addDays(p.start, by * 7));
+  if (p.type === "quarterly") return makeQuarter(p.start.getFullYear(), Math.floor(p.start.getMonth() / 3) + by);
   return makeMonth(p.start.getFullYear(), p.start.getMonth() + by);
 }
 
@@ -207,8 +233,12 @@ export function scheduledDays(habit: Pick<HabitLike, "type" | "days">): number[]
   return habit.days;
 }
 
-/** Is the habit due in this period? (Added by then, not paused, and on one of its days.) */
-export function isScheduled(habit: Pick<HabitLike, "type" | "createdAt" | "pauses" | "days">, key: string): boolean {
+/**
+ * Is the habit on the list for this period? (Added by then, not paused, and on
+ * one of its days.) Unlike isScheduled, a "no chance today" period still counts
+ * as due here, so it can be listed with an Undo.
+ */
+export function isDue(habit: Pick<HabitLike, "type" | "createdAt" | "pauses" | "days">, key: string): boolean {
   if (key < createdKey(habit)) return false;
   const p = periodFromKey(habit.type, key);
   if (isPausedIn(habit, p)) return false;
@@ -216,6 +246,20 @@ export function isScheduled(habit: Pick<HabitLike, "type" | "createdAt" | "pause
   if (days && !days.includes(isoWeekday(p.start))) return false;
   return true;
 }
+
+/** Is the habit graded in this period? Due, and not marked "didn't come up". */
+export function isScheduled(habit: Pick<HabitLike, "type" | "createdAt" | "pauses" | "days" | "noChance">, key: string): boolean {
+  if (habit.noChance?.includes(key)) return false;
+  return isDue(habit, key);
+}
+
+/** A situational habit that had no chance to happen this period: neutral for grades and streaks. */
+export function isNoChance(habit: Pick<HabitLike, "noChance">, key: string): boolean {
+  return !!habit.noChance?.includes(key);
+}
+
+/** Bonus habits never lower the daily or period grade. */
+export const isCore = (habit: Pick<HabitLike, "bonus">) => !habit.bonus;
 
 /** Marked as not happening this period (e.g. "had a drink on a no-alcohol day"): a miss that counts now. */
 export function isMissedOn(habit: Pick<HabitLike, "missedOn">, key: string): boolean {
@@ -261,13 +305,13 @@ export function compactAmount(n: number): string {
 
 export function progressIn(habit: HabitLike, key: string): Progress {
   const set = marks(habit);
-  if (habit.amount && habit.type === "daily") {
+  if (habit.amount) {
     const done = set.has(key);
     const target = habit.amount.target;
     return { count: Math.min(amountOn(habit, key), target), target, done };
   }
   const target = weeklyTarget(habit);
-  if (target <= 1) {
+  if (target <= 1 || !key.includes("-W")) {
     const done = set.has(key);
     return { count: done ? 1 : 0, target: 1, done };
   }
@@ -345,11 +389,16 @@ export function periodStat(
   let total = 0;
   let completed = 0;
   for (const h of habits) {
-    if (!isScheduled(h, key)) continue;
+    if (!isScheduled(h, key) || !isCore(h)) continue;
     total++;
     if (isDone(h, key)) completed++;
   }
   return makeStat(completed, total, curve);
+}
+
+/** Bonus habits done in a period (shown as extra credit). */
+export function bonusDone(habits: HabitWithCompletions[], key: string): number {
+  return habits.filter((h) => h.bonus && isScheduled(h, key) && isDone(h, key)).length;
 }
 
 /**
@@ -401,7 +450,7 @@ export function dailyAverage(
     let completed = 0;
     let given = 0;
     for (const h of daily) {
-      if (!isScheduled(h, key)) continue;
+      if (!isScheduled(h, key) || !isCore(h)) continue;
       total++;
       if (marks(h).has(key)) completed++;
       else if (isMissedOn(h, key)) given++;
@@ -442,6 +491,14 @@ export function habitStreaks(habit: HabitWithCompletions, skipped: Set<string>, 
 }
 
 export function unitName(type: HabitType, n: number): string {
-  const base = type === "daily" ? "day" : type === "weekly" ? "week" : "month";
+  const base = type === "daily" ? "day" : type === "weekly" ? "week" : type === "quarterly" ? "quarter" : "month";
   return n === 1 ? base : `${base}s`;
 }
+
+/** "today", "this week", "this month", "this quarter" (or "that day" for other days). */
+export function periodWord(type: HabitType, key: string, now = new Date()): string {
+  if (type === "daily") return key === dateKey(now) ? "today" : "that day";
+  return `this ${unitName(type, 1)}`;
+}
+
+export const TYPE_LABEL: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly" };

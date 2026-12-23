@@ -21,10 +21,15 @@ import { calculateGrade, gradeHex } from "@/lib/gradeUtils";
 import { focusPeriod } from "@/lib/periodFocus";
 import { cn } from "@/lib/utils";
 import {
+  bonusDone,
   daysLeft,
   isActiveIn,
   isDone,
+  isDue,
   isMissedOn,
+  isNoChance,
+  unitName,
+  type Stat,
   progressIn,
   wouldComplete,
   periodFor,
@@ -32,7 +37,9 @@ import {
   shiftPeriod,
   type Period,
 } from "@/lib/periods";
-import type { HabitType, HabitWithCompletions } from "@shared/schema";
+import type { Category, HabitType, HabitWithCompletions } from "@shared/schema";
+import { areaYearStat, groupByArea } from "@/lib/areas";
+import { FocusAreaCard } from "@/components/focus-area";
 
 function greeting(now: Date, name?: string | null) {
   const h = now.getHours();
@@ -53,14 +60,24 @@ export default function TodayPage() {
   const day = periodFor("daily", now);
   const week = periodFor("weekly", now);
   const month = periodFor("monthly", now);
+  const quarter = periodFor("quarterly", now);
+  const { categories } = useHabits();
+  const [groupMode, setGroupModeState] = useState<GroupMode>(() => (localStorage.getItem(GROUP_KEY) === "area" ? "area" : "time"));
+  const setGroupMode = (m: GroupMode) => {
+    setGroupModeState(m);
+    localStorage.setItem(GROUP_KEY, m);
+  };
+  const hasAreas = categories.length > 0 && habits.some((h) => h.categoryId);
 
   const byType = useMemo(() => {
-    const m: Record<HabitType, HabitWithCompletions[]> = { daily: [], weekly: [], monthly: [] };
+    const m: Record<HabitType, HabitWithCompletions[]> = { daily: [], weekly: [], monthly: [], quarterly: [] };
     for (const h of habits) m[h.type].push(h);
     return m;
   }, [habits]);
 
-  const daily = byType.daily.filter((h) => isActiveIn(h, day.key));
+  // Due today (habits marked "didn't come up" stay listed so they can be undone).
+  const daily = byType.daily.filter((h) => isDue(h, day.key));
+  const todayBonus = bonusDone(daily, day.key);
   const todayStat = periodStat(daily, day.key, curve);
   const todaySkipped = skippedByType.daily.has(day.key);
   const hasYearData = (overall?.percentage ?? 0) > 0 || daily.length > 0;
@@ -104,8 +121,9 @@ export default function TodayPage() {
                         </span>
                         <span className="tabular text-lg font-semibold text-white/85">{todayStat.pct}%</span>
                       </div>
-                      <p className="tabular mt-1 text-sm text-white/85">
-                        {todayStat.completed} of {todayStat.total} habits done
+                      <p className="tabular mt-1 text-sm text-white/85" data-testid="text-today-count">
+                        {todayStat.completed} of {todayStat.total} {daily.some((h) => h.bonus) ? "core " : ""}habits done
+                        {todayBonus > 0 && <span className="font-semibold text-amber-200"> · +{todayBonus} bonus</span>}
                       </p>
                       <div className="mt-3 h-2 overflow-hidden rounded-full bg-white/20">
                         <div
@@ -125,14 +143,34 @@ export default function TodayPage() {
 
             <WeeklyRecapCard />
             <FocusBanner />
+            <FocusAreaCard />
         <TimerBanner />
             <CoachCard />
             <AiLetterCard />
             <BackupReminder />
 
             <WeekStrip daily={byType.daily} curve={curve} skipped={skippedByType.daily} today={day} />
-            <div className="mt-1.5 flex justify-end px-1">
-              <ShareWeekButton />
+            <div className="mt-1.5 flex items-center justify-between px-1">
+              {hasAreas && daily.length > 0 && (
+              <div className="flex gap-1" role="radiogroup" aria-label="Group habits by">
+                {(["time", "area"] as const).map((m) => (
+                  <button
+                    key={m}
+                    type="button"
+                    role="radio"
+                    aria-checked={groupMode === m}
+                    onClick={() => setGroupMode(m)}
+                    className={cn("pressable rounded-full px-2.5 py-1 text-[12px] font-medium", groupMode === m ? "bg-primary/15 text-primary" : "text-muted-foreground")}
+                    data-testid={`group-${m}`}
+                  >
+                    {m === "time" ? "By time" : "By area"}
+                  </button>
+                ))}
+              </div>
+            )}
+              <span className="ml-auto">
+                <ShareWeekButton />
+              </span>
             </div>
 
             {/* Today's daily habits */}
@@ -145,6 +183,7 @@ export default function TodayPage() {
               emptyText="No daily habits yet. Tap + to add one."
               celebration
               sectionId="today"
+              groupMode={groupMode}
               extra={
                 daily.length > 0 && (
                   <button
@@ -166,7 +205,8 @@ export default function TodayPage() {
               title="This week"
               subtitle={`${week.label} · ${daysLeft(week, now)} ${daysLeft(week, now) === 1 ? "day" : "days"} left`}
               period={week}
-              habits={byType.weekly.filter((h) => isActiveIn(h, week.key))}
+              habits={byType.weekly.filter((h) => isDue(h, week.key))}
+              groupMode={groupMode}
               skipped={skippedByType.weekly.has(week.key)}
               onToggle={(h) => tap(h, week.key)}
               sectionId="week"
@@ -176,16 +216,29 @@ export default function TodayPage() {
               title="This month"
               subtitle={`${month.label} · ${daysLeft(month, now)} ${daysLeft(month, now) === 1 ? "day" : "days"} left`}
               period={month}
-              habits={byType.monthly.filter((h) => isActiveIn(h, month.key))}
+              habits={byType.monthly.filter((h) => isDue(h, month.key))}
+              groupMode={groupMode}
               skipped={skippedByType.monthly.has(month.key)}
               onToggle={(h) => tap(h, month.key)}
               sectionId="month"
               defaultCollapsed
             />
 
+            <ChecklistSection
+              title="This quarter"
+              subtitle={`${quarter.label} · ${daysLeft(quarter, now)} days left`}
+              period={quarter}
+              habits={byType.quarterly.filter((h) => isDue(h, quarter.key))}
+              skipped={skippedByType.quarterly.has(quarter.key)}
+              onToggle={(h) => tap(h, quarter.key)}
+              sectionId="quarter"
+              defaultCollapsed
+              groupMode={groupMode}
+            />
+
             {habits.length > 0 && (
               <p className="mt-4 text-center text-[12px] text-muted-foreground" data-testid="text-edit-tip">
-                Tip: swipe a habit left for Not today, Edit or Delete, or right for its stats.
+                Tip: swipe a habit left for Not today, Edit or Delete (and Didn't come up for situational habits), or right for its stats.
               </p>
             )}
 
@@ -269,6 +322,11 @@ function MiniDot({ pct, none, skipped, pending }: { pct: number; none: boolean; 
   );
 }
 
+export type GroupMode = "time" | "area";
+const GROUP_KEY = "inhabituate-group-by";
+
+type Group = { id: string; label: string; emoji: string; area?: Category | null; habits: HabitWithCompletions[] };
+
 function ChecklistSection({
   title,
   subtitle,
@@ -281,6 +339,7 @@ function ChecklistSection({
   extra,
   sectionId,
   defaultCollapsed = false,
+  groupMode = "time",
 }: {
   sectionId: string;
   defaultCollapsed?: boolean;
@@ -293,6 +352,7 @@ function ChecklistSection({
   emptyText?: string;
   celebration?: boolean;
   extra?: React.ReactNode;
+  groupMode?: GroupMode;
 }) {
   const [showDone, setShowDone] = useState(false);
   const [showGiven, setShowGiven] = useState(false);
@@ -308,23 +368,54 @@ function ChecklistSection({
     });
   };
 
-  const { missed, focus } = useCoach();
-  const { markMissed } = useHabits();
-  const given = routineOrder(habits.filter((h) => !isDone(h, period.key) && isMissedOn(h, period.key)), habits);
+  const { missed, focus, focusArea } = useCoach();
+  const { markMissed, markNoChance, categories, habits: allHabits, skippedByType, curve } = useHabits();
+  const key = period.key;
+  const settled = (h: HabitWithCompletions) => isMissedOn(h, key) || isNoChance(h, key);
   // Routine order: time of day, then your order, with stacked habits after their anchor.
-  const todo = routineOrder(habits.filter((h) => !isDone(h, period.key) && !isMissedOn(h, period.key)), habits);
-  const groups = period.type === "daily" ? groupByTime(todo, habits) : null;
+  const given = routineOrder(habits.filter((h) => !isDone(h, key) && settled(h)), habits);
+  const todo = routineOrder(habits.filter((h) => !isDone(h, key) && !settled(h)), habits);
+  const coreTodo = todo.filter((h) => !h.bonus);
+  const bonusTodo = todo.filter((h) => h.bonus);
+  const coreMissed = given.filter((h) => !h.bonus && isMissedOn(h, key)).length;
+  const done = routineOrder(habits.filter((h) => isDone(h, key)), habits);
+  const bonusDoneCount = done.filter((h) => h.bonus).length;
   const nowPart = currentTimeOfDay();
   const byId = new Map(habits.map((h) => [h.id, h]));
+  const year = new Date().getFullYear();
 
-  // Confetti when the last habit of the day gets checked off.
-  const prevLeft = useRef(todo.length);
+  const areaGrade = useMemo(() => {
+    const m = new Map<string, Stat>();
+    if (groupMode !== "area") return m;
+    for (const c of categories) {
+      const list = allHabits.filter((h) => h.categoryId === c.id);
+      if (list.length) m.set(c.id, areaYearStat(list, year, skippedByType, curve));
+    }
+    return m;
+  }, [groupMode, categories, allHabits, skippedByType, curve, year]);
+
+  let groups: Group[] | null =
+    groupMode === "area" && categories.length
+      ? groupByArea(coreTodo, categories).map((g) => ({ id: g.id, label: g.label, emoji: g.emoji, area: g.category, habits: g.habits }))
+      : period.type === "daily"
+        ? groupByTime(coreTodo, habits)
+        : null;
+  if (bonusTodo.length) {
+    groups = [
+      ...(groups ?? (coreTodo.length ? [{ id: "all", label: "", emoji: "", habits: coreTodo }] : [])),
+      { id: "bonus", label: "Bonus", emoji: "⭐", habits: bonusTodo },
+    ];
+  }
+
+  // Confetti when the last core habit of the day gets checked off.
+  const prevLeft = useRef(coreTodo.length);
   useEffect(() => {
-    if (celebration && prevLeft.current > 0 && todo.length === 0 && given.length === 0 && habits.length > 0 && !skipped) confetti();
-    prevLeft.current = todo.length;
-  }, [todo.length, given.length, celebration, habits.length, skipped]);
-  const done = routineOrder(habits.filter((h) => isDone(h, period.key)), habits);
+    if (celebration && prevLeft.current > 0 && coreTodo.length === 0 && coreMissed === 0 && habits.some((h) => !h.bonus) && !skipped) confetti();
+    prevLeft.current = coreTodo.length;
+  }, [coreTodo.length, coreMissed, celebration, habits, skipped]);
   if (habits.length === 0 && !emptyText) return null;
+  const hasCore = habits.some((h) => !h.bonus);
+  const periodName = period.type === "daily" ? "today" : `this ${unitName(period.type, 1)}`;
 
   return (
     <section>
@@ -332,8 +423,9 @@ function ChecklistSection({
         <button type="button" onClick={toggleCollapsed} className="pressable -ml-1 inline-flex items-center gap-1" aria-expanded={!collapsed} data-testid={`section-toggle-${sectionId}`}>
           <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", collapsed && "-rotate-90")} />
           {title}
-          {todo.length > 0 && <span className="ml-1 text-[13px] font-medium text-muted-foreground">{todo.length} left</span>}
-          {todo.length === 0 && habits.length > 0 && <span className="ml-1 text-[13px] font-medium text-primary">All done</span>}
+          {coreTodo.length > 0 && <span className="ml-1 text-[13px] font-medium text-muted-foreground">{coreTodo.length} left</span>}
+          {coreTodo.length === 0 && hasCore && <span className="ml-1 text-[13px] font-medium text-primary">All done</span>}
+          {bonusDoneCount > 0 && <span className="ml-1 text-[13px] font-medium text-amber-600">+{bonusDoneCount} bonus</span>}
         </button>
       </SectionTitle>
       {extra && subtitle && <p className="-mt-1 mb-2 px-1 text-xs text-muted-foreground">{subtitle}</p>}
@@ -341,64 +433,88 @@ function ChecklistSection({
 
       {habits.length === 0 ? (
         <p className="rounded-2xl bg-card p-5 text-center text-sm text-muted-foreground ring-1 ring-border/50">{emptyText}</p>
-      ) : todo.length === 0 && given.length > 0 ? (
-        <p className="rounded-2xl bg-card px-4 py-3 text-sm text-muted-foreground ring-1 ring-border/50" data-testid={`text-nothing-left-${sectionId}`}>
-          Nothing left for {title.toLowerCase()}. {done.length > 0 ? `${done.length} done, ` : ""}
-          {given.length} not happening.
-        </p>
-      ) : todo.length === 0 ? (
-        celebration ? (
-          <div className="animate-rise-in flex items-center gap-3 rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/20" data-testid="text-all-done">
-            <PartyPopper className="h-7 w-7 shrink-0 text-primary" />
-            <div>
-              <p className="font-semibold">Congratulations!</p>
-              <p className="text-sm text-muted-foreground">You've completed all of your habits today.</p>
-            </div>
-          </div>
-        ) : (
-          <p className="rounded-2xl bg-primary/10 px-4 py-3 text-sm font-medium text-primary ring-1 ring-primary/20">
-            All done for {title.toLowerCase()} 🎉
-          </p>
-        )
       ) : (
-        <div className="space-y-3">
-          {(groups ?? [{ id: "all", label: "", emoji: "", habits: todo }]).map((g) => (
-            <div key={g.id} data-testid={groups ? `routine-${g.id}` : undefined}>
-              {groups && (
-                <p className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
-                  <span>{g.emoji}</span> {g.label}
-                  {g.id === nowPart && <span className="rounded-full bg-primary/15 px-1.5 py-px text-[10px] text-primary">Now</span>}
-                </p>
-              )}
-              <RowGroup className={cn(skipped && "opacity-60")}>
-                {g.habits.map((h) => (
-                <HabitRow
-                  key={h.id}
-                  habit={h}
-                  checked={false}
-                  meta={
-                    focus?.id === h.id ? (
-                      <span className="font-medium text-amber-600">⭐ This week's focus</span>
-                    ) : missed.has(h.id) && period.type === "daily" ? (
-                      <span className="font-medium text-orange-600" data-testid={`missed-${h.id}`}>
-                        Missed last time · don't miss twice
-                      </span>
-                    ) : h.after && byId.get(h.after) ? (
-                      <span data-testid={`after-${h.id}`}>
-                        ↳ After {byId.get(h.after)!.emoji} {byId.get(h.after)!.title}
-                      </span>
-                    ) : undefined
-                  }
-                  leaveOnCheck={wouldComplete(h, period.key)}
-                  progress={progressIn(h, period.key)}
-                  onToggle={() => onToggle(h)}
-                  onMiss={() => markMissed(h, period.key)}
-                />
-                ))}
-              </RowGroup>
+        <>
+          {hasCore && coreTodo.length === 0 && (
+            given.some((h) => !h.bonus) ? (
+              <p className="mb-3 rounded-2xl bg-card px-4 py-3 text-sm text-muted-foreground ring-1 ring-border/50" data-testid={`text-nothing-left-${sectionId}`}>
+                Nothing left for {title.toLowerCase()}. {done.filter((h) => !h.bonus).length > 0 ? `${done.filter((h) => !h.bonus).length} done, ` : ""}
+                {given.filter((h) => !h.bonus).length} not happening.
+              </p>
+            ) : celebration ? (
+              <div className="animate-rise-in mb-3 flex items-center gap-3 rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/20" data-testid="text-all-done">
+                <PartyPopper className="h-7 w-7 shrink-0 text-primary" />
+                <div>
+                  <p className="font-semibold">Congratulations!</p>
+                  <p className="text-sm text-muted-foreground">
+                    You've completed all of your {bonusTodo.length ? "core " : ""}habits today.{bonusTodo.length ? " Bonus round?" : ""}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <p className="mb-3 rounded-2xl bg-primary/10 px-4 py-3 text-sm font-medium text-primary ring-1 ring-primary/20">
+                All done for {title.toLowerCase()} 🎉
+              </p>
+            )
+          )}
+          {todo.length > 0 && (
+            <div className="space-y-3">
+              {(groups ?? [{ id: "all", label: "", emoji: "", habits: todo } as Group]).map((g) => {
+                const grade = g.area ? areaGrade.get(g.area.id) : undefined;
+                return (
+                  <div key={g.id} data-testid={g.label ? (g.area !== undefined ? `area-${g.id}` : `routine-${g.id}`) : undefined}>
+                    {g.label && (
+                      <p className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
+                        <span>{g.emoji}</span> <span className="truncate">{g.label}</span>
+                        {g.id === nowPart && <span className="rounded-full bg-primary/15 px-1.5 py-px text-[10px] text-primary">Now</span>}
+                        {focusArea && g.area?.id === focusArea.id && (
+                          <span className="shrink-0 rounded-full bg-amber-500/15 px-1.5 py-px text-[10px] text-amber-700 dark:text-amber-400" data-testid="badge-focus-area">
+                            Focus
+                          </span>
+                        )}
+                        {g.id === "bonus" && <span className="font-medium normal-case tracking-normal">· never lowers your grade</span>}
+                        {grade && grade.total > 0 && (
+                          <span className="ml-auto shrink-0 rounded-full px-1.5 py-px text-[11px] font-bold normal-case tracking-normal" style={{ color: gradeHex(grade.pct), backgroundColor: `${gradeHex(grade.pct)}1f` }}>
+                            {calculateGrade(grade.pct)}
+                          </span>
+                        )}
+                      </p>
+                    )}
+                    <RowGroup className={cn(skipped && "opacity-60")}>
+                      {g.habits.map((h) => (
+                        <HabitRow
+                          key={h.id}
+                          habit={h}
+                          checked={false}
+                          meta={
+                            focus?.id === h.id ? (
+                              <span className="font-medium text-amber-600">⭐ This week's focus</span>
+                            ) : missed.has(h.id) && period.type === "daily" ? (
+                              <span className="font-medium text-orange-600" data-testid={`missed-${h.id}`}>
+                                Missed last time · don't miss twice
+                              </span>
+                            ) : h.after && byId.get(h.after) ? (
+                              <span data-testid={`after-${h.id}`}>
+                                ↳ After {byId.get(h.after)!.emoji} {byId.get(h.after)!.title}
+                              </span>
+                            ) : (
+                              habitHint(h)
+                            )
+                          }
+                          leaveOnCheck={wouldComplete(h, key)}
+                          progress={progressIn(h, key)}
+                          onToggle={() => onToggle(h)}
+                          onMiss={() => markMissed(h, key)}
+                          onNoChance={h.situational ? () => markNoChance(h, key) : undefined}
+                        />
+                      ))}
+                    </RowGroup>
+                  </div>
+                );
+              })}
             </div>
-          ))}
-        </div>
+          )}
+        </>
       )}
 
       {done.length > 0 && (
@@ -408,6 +524,7 @@ function ChecklistSection({
             onClick={() => setShowDone((s) => !s)}
             className="pressable flex w-full items-center gap-1 px-1 py-1.5 text-[13px] font-medium text-muted-foreground"
             aria-expanded={showDone}
+            data-testid={`toggle-done-${sectionId}`}
           >
             <ChevronDown className={cn("h-4 w-4 transition-transform", showDone ? "" : "-rotate-90")} />
             Done · {done.length}
@@ -415,7 +532,7 @@ function ChecklistSection({
           {showDone && (
             <RowGroup className="animate-rise-in">
               {done.map((h) => (
-                <HabitRow key={h.id} habit={h} checked onToggle={() => onToggle(h)} />
+                <HabitRow key={h.id} habit={h} checked meta={doneHint(h, key)} progress={progressIn(h, key)} onToggle={() => onToggle(h)} />
               ))}
             </RowGroup>
           )}
@@ -431,29 +548,32 @@ function ChecklistSection({
             data-testid={`toggle-not-today-${sectionId}`}
           >
             <ChevronDown className={cn("h-4 w-4 transition-transform", showGiven ? "" : "-rotate-90")} />
-            Not {period.type === "daily" ? "today" : period.type === "weekly" ? "this week" : "this month"} · {given.length}
+            Not {periodName} · {given.length}
           </button>
           {showGiven && (
             <RowGroup className="animate-rise-in">
-              {given.map((h) => (
-                <div key={h.id} className="flex items-center gap-3 px-3.5 py-2.5" data-testid={`not-today-${h.id}`}>
-                  <span className="opacity-50">
-                    <HabitIcon habit={h} />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] font-semibold text-muted-foreground line-through decoration-muted-foreground/40">{h.title}</span>
-                    <span className="block text-xs text-orange-600">Counted as missed</span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() => markMissed(h, period.key, false)}
-                    className="pressable rounded-full bg-muted px-3 py-1.5 text-[13px] font-medium"
-                    data-testid={`button-restore-${h.id}`}
-                  >
-                    Undo
-                  </button>
-                </div>
-              ))}
+              {given.map((h) => {
+                const nc = isNoChance(h, key);
+                return (
+                  <div key={h.id} className="flex items-center gap-3 px-3.5 py-2.5" data-testid={`not-today-${h.id}`}>
+                    <span className="opacity-50">
+                      <HabitIcon habit={h} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className={cn("block truncate text-[15px] font-semibold text-muted-foreground", !nc && "line-through decoration-muted-foreground/40")}>{h.title}</span>
+                      <span className={cn("block text-xs", nc ? "text-sky-600" : "text-orange-600")}>{nc ? "Didn't come up · doesn't count" : "Counted as missed"}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => (nc ? markNoChance(h, key, false) : markMissed(h, key, false))}
+                      className="pressable rounded-full bg-muted px-3 py-1.5 text-[13px] font-medium"
+                      data-testid={`button-restore-${h.id}`}
+                    >
+                      Undo
+                    </button>
+                  </div>
+                );
+              })}
             </RowGroup>
           )}
         </div>
@@ -463,7 +583,22 @@ function ChecklistSection({
   );
 }
 
-const TYPE_SHORT: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly" };
+/** Small hints under a habit: its question, Day One, situational. */
+function habitHint(h: HabitWithCompletions) {
+  const bits: string[] = [];
+  if (h.prompt) bits.push(`✍️ ${h.prompt === h.title ? "Write it down" : h.prompt}`);
+  if (h.dayOne) bits.push("📓 Day One");
+  if (h.situational) bits.push("When it comes up");
+  return bits.length ? <span className="truncate">{bits.join(" · ")}</span> : undefined;
+}
+
+/** What you wrote, shown under a done write-in habit. */
+function doneHint(h: HabitWithCompletions, key: string) {
+  const text = h.completions.find((c) => c.date === key)?.text;
+  return text ? <span className="line-clamp-1 italic">“{text}”</span> : undefined;
+}
+
+const TYPE_SHORT: Record<HabitType, string> = { daily: "Daily", weekly: "Weekly", monthly: "Monthly", quarterly: "Quarterly" };
 
 /** A handful of popular habits you don't have yet, added with one tap. */
 function IdeasCard() {

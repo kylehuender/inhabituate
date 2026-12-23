@@ -1,10 +1,10 @@
-import type { HabitWithCompletions } from "@shared/schema";
+import type { HabitType, HabitWithCompletions } from "@shared/schema";
 import type { Day } from "./coach";
 import { calculateGrade, gradeHex } from "./gradeUtils";
 import { addDaysTo, dateKey, habitStreaks, periodFor } from "./periods";
 import { shareOrDownload } from "./files";
 
-type Skipped = Record<"daily" | "weekly" | "monthly", Set<string>>;
+type Skipped = Record<HabitType, Set<string>>;
 
 export type WeekCard = {
   label: string;
