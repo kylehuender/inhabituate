@@ -6,7 +6,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import Picker from "@emoji-mart/react";
 import data from "@emoji-mart/data";
-import { BarChart3, Pause, Play, Shuffle, SmilePlus, Sparkles, Trash2 } from "lucide-react";
+import { BarChart3, ChevronDown, Pause, Play, Shuffle, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { HABIT_SUGGESTIONS, categoryIdFor, shuffle, unusedSuggestions } from "@/lib/habitSuggestions";
 import { cn } from "@/lib/utils";
 import {
@@ -61,6 +61,7 @@ const habitFormSchema = z.object({
   dayOne: z.boolean(),
   situational: z.boolean(),
   bonus: z.boolean(),
+  rate: z.boolean(),
 });
 
 type HabitFormValues = z.infer<typeof habitFormSchema>;
@@ -75,6 +76,7 @@ type HabitSubmit = Pick<HabitFormValues, "title" | "emoji" | "type" | "categoryI
   dayOne: boolean;
   situational: boolean;
   bonus: boolean;
+  rate?: boolean;
 };
 const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7];
 /** Used when no emoji is picked. */
@@ -90,6 +92,7 @@ const EXTRA_DEFAULTS = {
   dayOne: false,
   situational: false,
   bonus: false,
+  rate: false,
 };
 const UNIT_PRESETS = [
   { unit: "glasses", target: 8 },
@@ -136,6 +139,7 @@ export function HabitFormDialog({
   const [emojiPickerOpen, setEmojiPickerOpen] = useState(false);
   const { data: habits = [] } = useQuery<HabitWithCompletions[]>({ queryKey: ["/api/habits"] });
   const [shuffled, setShuffled] = useState(() => shuffle(HABIT_SUGGESTIONS));
+  const [more, setMore] = useState(false);
   
   const form = useForm<HabitFormValues>({
     resolver: zodResolver(habitFormSchema),
@@ -155,6 +159,7 @@ export function HabitFormDialog({
   useEffect(() => {
     if (open) {
       setConfirmingDelete(false);
+      setMore(false);
       if (!habit) setShuffled(shuffle(HABIT_SUGGESTIONS));
       if (habit) {
         form.reset({
@@ -175,6 +180,7 @@ export function HabitFormDialog({
           dayOne: !!habit.dayOne,
           situational: !!habit.situational,
           bonus: !!habit.bonus,
+          rate: !!habit.rate,
         });
       } else {
         form.reset({
@@ -211,6 +217,7 @@ export function HabitFormDialog({
       dayOne: data.dayOne,
       situational: data.situational,
       bonus: data.bonus,
+      rate: data.rate,
     });
     if (!isLoading) {
       handleOpenChange(false);
@@ -226,6 +233,21 @@ export function HabitFormDialog({
     () => unusedSuggestions(shuffled, habits).filter((s) => s.type === watchedType).slice(0, 10),
     [shuffled, habits, watchedType],
   );
+
+  const w = form.watch();
+  const optionSummary = [
+    w.type === "daily" && w.days.length < 7 ? (w.days.join() === "1,2,3,4,5" ? "Weekdays" : `${w.days.length} days a week`) : "",
+    w.type === "daily" && w.timeOfDay ? TIMES_OF_DAY.find((t) => t.id === w.timeOfDay)?.label ?? "" : "",
+    w.type === "daily" && w.after ? "Stacked" : "",
+    w.type === "weekly" && !w.useAmount && w.timesPerWeek > 1 ? `${w.timesPerWeek}× a week` : "",
+    w.useAmount ? `${w.amountTarget} ${w.amountUnit}` : "",
+    w.rate ? "Rated 1–7" : "",
+    w.writeIn ? "Write-in" : "",
+    w.dayOne ? "Day One" : "",
+    w.situational ? "When it comes up" : "",
+    w.bonus ? "Bonus" : "",
+    w.why.trim() ? "Why" : "",
+  ].filter(Boolean);
 
   const FREQUENCIES = [
     { value: "daily", label: "Daily", hint: "Every day" },
@@ -300,7 +322,7 @@ export function HabitFormDialog({
               />
             </div>
 
-            {!isEditing && ideas.length > 0 && (
+            {!isEditing && ideas.length > 0 && !watchedTitle.trim() && (
               <div data-testid="habit-ideas">
                 <div className="mb-1.5 flex items-center justify-between">
                   <span className="inline-flex items-center gap-1 text-[13px] text-muted-foreground">
@@ -379,6 +401,61 @@ export function HabitFormDialog({
               </p>
             )}
 
+
+
+
+            <FormField
+              control={form.control}
+              name="categoryId"
+              render={({ field }) => (
+                <FormItem>
+                  <div className="flex items-center justify-between">
+                    <FormLabel className="text-[13px] text-muted-foreground">Area</FormLabel>
+                    <Link href="/settings" className="text-[13px] font-medium text-primary" onClick={() => onOpenChange(false)} data-testid="link-settings-categories">
+                      Manage
+                    </Link>
+                  </div>
+                  <div className="no-scrollbar -mx-5 flex gap-2 overflow-x-auto px-5 py-0.5" data-testid="select-habit-category">
+                    {[{ id: null as string | null, name: "None", color: "" }, ...categories].map((c) => {
+                      const selected = field.value === c.id;
+                      return (
+                        <button
+                          key={c.id ?? "none"}
+                          type="button"
+                          onClick={() => field.onChange(c.id)}
+                          className={cn("pressable inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-sm font-medium ring-1", selected ? "ring-2" : "ring-border")}
+                          style={selected ? { backgroundColor: c.color ? `${c.color}22` : "hsl(var(--muted))", boxShadow: `0 0 0 2px ${c.color || "hsl(var(--foreground) / .5)"}` } : undefined}
+                        >
+                          {c.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />}
+                          {c.name}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </FormItem>
+              )}
+            />
+
+            <div>
+              <button
+                type="button"
+                onClick={() => setMore((v) => !v)}
+                aria-expanded={more}
+                className="pressable flex w-full items-center justify-between rounded-2xl bg-muted/60 px-4 py-3 text-left ring-1 ring-border"
+                data-testid="button-more-options"
+              >
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-medium">More options</span>
+                  <span className="mt-0.5 block truncate text-xs text-muted-foreground" data-testid="text-options-summary">
+                    {optionSummary.length ? optionSummary.join(" · ") : "Days, routine, amount, rating, journaling, bonus…"}
+                  </span>
+                </span>
+                <ChevronDown className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", more && "rotate-180")} />
+              </button>
+            </div>
+
+            {more && (
+              <div className="space-y-5" data-testid="more-options">
             {watchedType === "daily" && (
               <FormField
                 control={form.control}
@@ -588,9 +665,22 @@ export function HabitFormDialog({
             <div className="space-y-3 rounded-2xl bg-card p-3 ring-1 ring-border" data-testid="habit-extras">
               <FormField
                 control={form.control}
-                name="writeIn"
+                name="rate"
                 render={({ field }) => (
                   <label className="flex items-center justify-between gap-3">
+                    <span>
+                      <span className="block text-[15px] font-medium">Rate how it went</span>
+                      <span className="block text-xs text-muted-foreground">After checking it off, rate how you showed up from 1 to 7. Good for habits with no clear yes or no.</span>
+                    </span>
+                    <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-rate" />
+                  </label>
+                )}
+              />
+              <FormField
+                control={form.control}
+                name="writeIn"
+                render={({ field }) => (
+                  <label className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
                     <span>
                       <span className="block text-[15px] font-medium">Write something when done</span>
                       <span className="block text-xs text-muted-foreground">Answer a question as you check it off, e.g. "What did I learn?"</span>
@@ -648,39 +738,6 @@ export function HabitFormDialog({
                 )}
               />
             </div>
-
-            <FormField
-              control={form.control}
-              name="categoryId"
-              render={({ field }) => (
-                <FormItem>
-                  <div className="flex items-center justify-between">
-                    <FormLabel className="text-[13px] text-muted-foreground">Area</FormLabel>
-                    <Link href="/settings" className="text-[13px] font-medium text-primary" onClick={() => onOpenChange(false)} data-testid="link-settings-categories">
-                      Manage
-                    </Link>
-                  </div>
-                  <div className="flex flex-wrap gap-2" data-testid="select-habit-category">
-                    {[{ id: null as string | null, name: "None", color: "" }, ...categories].map((c) => {
-                      const selected = field.value === c.id;
-                      return (
-                        <button
-                          key={c.id ?? "none"}
-                          type="button"
-                          onClick={() => field.onChange(c.id)}
-                          className={cn("pressable inline-flex h-9 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium ring-1", selected ? "ring-2" : "ring-border")}
-                          style={selected ? { backgroundColor: c.color ? `${c.color}22` : "hsl(var(--muted))", boxShadow: `0 0 0 2px ${c.color || "hsl(var(--foreground) / .5)"}` } : undefined}
-                        >
-                          {c.color && <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />}
-                          {c.name}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </FormItem>
-              )}
-            />
-
             <FormField
               control={form.control}
               name="why"
@@ -701,6 +758,8 @@ export function HabitFormDialog({
                 </FormItem>
               )}
             />
+              </div>
+            )}
 
             <Button type="submit" disabled={isLoading} className="h-12 w-full rounded-2xl text-base font-semibold" data-testid="button-save-habit">
               {isLoading ? "Saving…" : isEditing ? "Save changes" : "Add habit"}

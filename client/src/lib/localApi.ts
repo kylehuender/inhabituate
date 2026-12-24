@@ -15,7 +15,7 @@ import type {
   User,
 } from "@shared/schema";
 import { seedCategories, seedHabits } from "./seedHabits";
-import { dailyAverage } from "./periods";
+import { dailyAverage, setRatingCredit } from "./periods";
 
 const STORAGE_KEY = "inhabituate-data-v1";
 const BACKUP_FORMAT = "inhabituate-backup";
@@ -223,6 +223,7 @@ function pickHabitFields(body: any): Partial<Habit> {
   if (body && "situational" in body) out.situational = !!body.situational;
   if (body && "dayOne" in body) out.dayOne = !!body.dayOne;
   if (body && "bonus" in body) out.bonus = !!body.bonus;
+  if (body && "rate" in body) out.rate = !!body.rate;
   if (body && "prompt" in body) out.prompt = typeof body.prompt === "string" && body.prompt.trim() ? body.prompt.trim().slice(0, 200) : null;
   if (body && Array.isArray(body.pauses)) {
     out.pauses = body.pauses
@@ -239,6 +240,7 @@ function overallStats(data: LocalData, year: number) {
   const empty = { percentage: 0, totalCompleted: 0, totalHabits: habits.length };
   if (daily.length === 0) return empty;
   const skipped = new Set(data.skipped.filter((s) => s.type === "daily").map((s) => s.dateKey));
+  setRatingCredit(!!data.profile.ratingCredit);
   const avg = dailyAverage(daily, new Date(year, 0, 1), new Date(year, 11, 31), skipped);
   let percentage = avg.pct;
   if (data.profile.curveEnabled && data.profile.curveValue) {
@@ -266,6 +268,7 @@ function newHabit(data: LocalData, fields: Partial<Habit>, order: number): Habit
     ...(fields.situational ? { situational: true } : {}),
     ...(fields.dayOne ? { dayOne: true } : {}),
     ...(fields.bonus ? { bonus: true } : {}),
+    ...(fields.rate ? { rate: true } : {}),
     ...(fields.prompt ? { prompt: fields.prompt } : {}),
   };
 }
@@ -306,6 +309,7 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
       "appIcon",
       "ai",
       "focusArea",
+      "ratingCredit",
     ] as const;
     const profile = { ...data.profile };
     for (const k of allowed) if (body && k in body) (profile as any)[k] = body[k];
@@ -497,7 +501,8 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     const value = Math.max(0, Math.min(100000, Math.round(Number(body?.value) * 10) / 10 || 0));
     const target = habit.amount?.target ?? 1;
     const rest = data.completions.filter((c) => !(c.habitId === habitId && c.date === date));
-    const completion: HabitCompletion = { id: uid(), habitId, date, completed: value >= target, value };
+    const prev = data.completions.find((c) => c.habitId === habitId && c.date === date);
+    const completion: HabitCompletion = { id: uid(), habitId, date, completed: value >= target, value, ...(prev?.rating && value >= target ? { rating: prev.rating } : {}) };
     saveData({ ...data, completions: value > 0 ? [...rest, completion] : rest });
     return { status: 200, json: completion };
   }
@@ -509,9 +514,24 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     if (typeof date !== "string") throw new HttpError(400, "date is required");
     const text = typeof body?.text === "string" ? body.text.trim().slice(0, 2000) : "";
     const rest = data.completions.filter((c) => !(c.habitId === habitId && c.date === date));
-    const completion: HabitCompletion = { id: uid(), habitId, date, completed: true, ...(text ? { text } : {}) };
+    const prev = data.completions.find((c) => c.habitId === habitId && c.date === date);
+    const completion: HabitCompletion = { id: uid(), habitId, date, completed: true, ...(text ? { text } : {}), ...(prev?.rating ? { rating: prev.rating } : {}) };
     saveData({ ...data, completions: [...rest, completion] });
     return { status: 200, json: completion };
+  }
+
+  if (path === "/api/completions/rating" && method === "POST") {
+    // How you showed up (1–7) on a done period; null clears it.
+    const { habitId, date } = body ?? {};
+    if (typeof date !== "string") throw new HttpError(400, "date is required");
+    const existing = data.completions.find((c) => c.habitId === habitId && c.date === date && c.completed);
+    if (!existing) throw new HttpError(404, "Check it off first");
+    const r = Math.round(Number(body?.rating));
+    const updated: HabitCompletion = { ...existing };
+    if (r >= 1 && r <= 7) updated.rating = r;
+    else delete updated.rating;
+    saveData({ ...data, completions: data.completions.map((c) => (c === existing ? updated : c)) });
+    return { status: 200, json: updated };
   }
 
   // --- notes ---

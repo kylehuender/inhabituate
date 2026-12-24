@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { CoachCard, FocusBanner, WeeklyRecapCard } from "@/components/coach";
-import { ShareWeekButton } from "@/components/share-week";
+import { TodayBrief } from "@/components/today-brief";
+import { useShareWeek } from "@/components/share-week";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { RatingChip } from "@/components/rating-bar";
+import { askRating } from "@/lib/rating";
 import { AiLetterCard } from "@/components/ai-coach";
 import { TimerBanner } from "@/components/amount-sheet";
 import { useCoach } from "@/lib/useCoach";
@@ -8,7 +11,7 @@ import { currentTimeOfDay, groupByTime, routineOrder } from "@/lib/routines";
 import { confetti } from "@/lib/confetti";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
-import { ChevronDown, PartyPopper, Plus, Shuffle, SkipForward, Sparkles } from "lucide-react";
+import { ChevronDown, MoreHorizontal, PartyPopper, Plus, Share2, Shuffle, SkipForward, Sparkles } from "lucide-react";
 import { DayNote } from "@/components/day-note";
 import { BackupReminder } from "@/components/backup-reminder";
 import { HABIT_SUGGESTIONS, categoryIdFor, shuffle, unusedSuggestions } from "@/lib/habitSuggestions";
@@ -28,6 +31,7 @@ import {
   isDue,
   isMissedOn,
   isNoChance,
+  ratingOn,
   unitName,
   type Stat,
   progressIn,
@@ -39,7 +43,6 @@ import {
 } from "@/lib/periods";
 import type { Category, HabitType, HabitWithCompletions } from "@shared/schema";
 import { areaYearStat, groupByArea } from "@/lib/areas";
-import { FocusAreaCard } from "@/components/focus-area";
 
 function greeting(now: Date, name?: string | null) {
   const h = now.getHours();
@@ -92,10 +95,6 @@ export default function TodayPage() {
           <Skeleton className="h-40 w-full rounded-3xl" />
         ) : (
           <>
-            <p className="-mt-1 mb-3 px-1 text-[15px] leading-snug text-muted-foreground" data-testid="text-encouragement">
-              {coach.line}
-            </p>
-
             {/* Hero */}
             <section
               className="animate-rise-in relative overflow-hidden rounded-3xl p-5 text-white shadow-lg shadow-primary/20"
@@ -139,39 +138,13 @@ export default function TodayPage() {
                   <span className="text-[11px] font-medium text-white/75">{now.getFullYear()} grade ›</span>
                 </Link>
               </div>
+              <WeekStrip daily={byType.daily} curve={curve} skipped={skippedByType.daily} today={day} />
             </section>
 
-            <WeeklyRecapCard />
-            <FocusBanner />
-            <FocusAreaCard />
-        <TimerBanner />
-            <CoachCard />
+            <TimerBanner />
+            <TodayBrief />
             <AiLetterCard />
             <BackupReminder />
-
-            <WeekStrip daily={byType.daily} curve={curve} skipped={skippedByType.daily} today={day} />
-            <div className="mt-1.5 flex items-center justify-between px-1">
-              {hasAreas && daily.length > 0 && (
-              <div className="flex gap-1" role="radiogroup" aria-label="Group habits by">
-                {(["time", "area"] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    role="radio"
-                    aria-checked={groupMode === m}
-                    onClick={() => setGroupMode(m)}
-                    className={cn("pressable rounded-full px-2.5 py-1 text-[12px] font-medium", groupMode === m ? "bg-primary/15 text-primary" : "text-muted-foreground")}
-                    data-testid={`group-${m}`}
-                  >
-                    {m === "time" ? "By time" : "By area"}
-                  </button>
-                ))}
-              </div>
-            )}
-              <span className="ml-auto">
-                <ShareWeekButton />
-              </span>
-            </div>
 
             {/* Today's daily habits */}
             <ChecklistSection
@@ -186,15 +159,12 @@ export default function TodayPage() {
               groupMode={groupMode}
               extra={
                 daily.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => toggleSkip("daily", day.key)}
-                    className="pressable inline-flex items-center gap-1 text-[13px] font-medium text-primary"
-                    data-testid="button-skip-today"
-                  >
-                    <SkipForward className="h-3.5 w-3.5" />
-                    {todaySkipped ? "Count today" : "Skip day"}
-                  </button>
+                  <TodayMenu
+                    skipped={todaySkipped}
+                    onSkip={() => toggleSkip("daily", day.key)}
+                    groupMode={groupMode}
+                    onGroupMode={hasAreas ? setGroupMode : undefined}
+                  />
                 )
               }
             />
@@ -210,6 +180,7 @@ export default function TodayPage() {
               skipped={skippedByType.weekly.has(week.key)}
               onToggle={(h) => tap(h, week.key)}
               sectionId="week"
+              defaultCollapsed
             />
 
             <ChecklistSection
@@ -238,11 +209,11 @@ export default function TodayPage() {
 
             {habits.length > 0 && (
               <p className="mt-4 text-center text-[12px] text-muted-foreground" data-testid="text-edit-tip">
-                Tip: swipe a habit left for Not today, Edit or Delete (and Didn't come up for situational habits), or right for its stats.
+                Swipe left: not today · right: stats · hold to edit
               </p>
             )}
 
-            <IdeasCard />
+            {habits.length <= 10 && <IdeasCard />}
           </>
         )}
       </PageBody>
@@ -267,58 +238,90 @@ function WeekStrip({
   if (daily.length === 0) return null;
 
   return (
-    <section className="mt-4 rounded-2xl bg-card p-3 shadow-sm ring-1 ring-border/50" aria-label="Last 7 days">
-      <div className="grid grid-cols-7 gap-1">
-        {days.map((d) => {
-          const active = daily.filter((h) => isActiveIn(h, d.key));
-          const stat = periodStat(active, d.key, curve);
-          const isToday = d.key === today.key;
-          const isSkipped = skipped.has(d.key);
-          const none = active.length === 0;
-          return (
-            <button
-              key={d.key}
-              type="button"
-              onClick={() => {
-                focusPeriod("daily", d.key);
-                navigate("/daily");
-              }}
-              className={cn("pressable flex flex-col items-center gap-1.5 rounded-xl py-1.5", isToday && "bg-primary/10")}
-              data-testid={`strip-day-${d.key}`}
-            >
-              <span className={cn("text-[11px] font-medium", isToday ? "text-primary" : "text-muted-foreground")}>
-                {isToday ? "Today" : d.sub}
-              </span>
-              <MiniDot pct={stat.pct} none={none} skipped={isSkipped} pending={isToday && stat.completed < stat.total} />
-              <span className="tabular text-[11px] text-muted-foreground">{d.short}</span>
-            </button>
-          );
-        })}
-      </div>
-    </section>
+    <div className="relative mt-4 grid grid-cols-7 gap-1 border-t border-white/15 pt-3" aria-label="Last 7 days">
+      {days.map((d) => {
+        const active = daily.filter((h) => isActiveIn(h, d.key));
+        const stat = periodStat(active, d.key, curve);
+        const isToday = d.key === today.key;
+        const isSkipped = skipped.has(d.key);
+        const none = active.length === 0;
+        const pending = isToday && stat.completed < stat.total;
+        return (
+          <button
+            key={d.key}
+            type="button"
+            onClick={() => {
+              focusPeriod("daily", d.key);
+              navigate("/daily");
+            }}
+            className="pressable flex flex-col items-center gap-1"
+            aria-label={`${d.label}: ${none ? "no habits" : isSkipped ? "skipped" : calculateGrade(stat.pct)}`}
+            data-testid={`strip-day-${d.key}`}
+          >
+            <span className={cn("text-[10px] font-semibold uppercase", isToday ? "text-white" : "text-white/60")}>{isToday ? "Today" : d.sub.slice(0, 3)}</span>
+            <MiniDot pct={stat.pct} none={none} skipped={isSkipped} pending={pending} />
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
 function MiniDot({ pct, none, skipped, pending }: { pct: number; none: boolean; skipped: boolean; pending: boolean }) {
-  if (none) return <span className="h-8 w-8 rounded-full border-2 border-dashed border-muted-foreground/20" />;
+  if (none) return <span className="h-7 w-7 rounded-full border-2 border-dashed border-white/25" />;
   if (skipped)
     return (
-      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-muted text-muted-foreground">
-        <SkipForward className="h-3.5 w-3.5" />
+      <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white/15 text-white/80">
+        <SkipForward className="h-3 w-3" />
       </span>
     );
-  const color = gradeHex(pct);
+  if (pending && pct === 0) return <span className="h-7 w-7 rounded-full border-2 border-white/40" />;
   return (
-    <span
-      className="flex h-8 w-8 items-center justify-center rounded-full text-[12px] font-bold"
-      style={
-        pending && pct === 0
-          ? { border: "2px solid hsl(var(--muted-foreground) / .3)", color: "hsl(var(--muted-foreground))" }
-          : { backgroundColor: `${color}22`, color }
-      }
-    >
-      {pending && pct === 0 ? "·" : calculateGrade(pct)}
+    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-white text-[11px] font-bold" style={{ color: gradeHex(pct) }}>
+      {calculateGrade(pct)}
     </span>
+  );
+}
+
+/** The "···" menu on Today's heading: skip the day, group by time or area, share the week. */
+function TodayMenu({
+  skipped,
+  onSkip,
+  groupMode,
+  onGroupMode,
+}: {
+  skipped: boolean;
+  onSkip: () => void;
+  groupMode: GroupMode;
+  onGroupMode?: (m: GroupMode) => void;
+}) {
+  const share = useShareWeek();
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button type="button" className="pressable -mr-1.5 rounded-full p-1.5 text-muted-foreground" aria-label="Today options" data-testid="button-today-menu">
+          <MoreHorizontal className="h-5 w-5" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56 rounded-xl">
+        {onGroupMode && (
+          <>
+            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">Group habits</DropdownMenuLabel>
+            <DropdownMenuRadioGroup value={groupMode} onValueChange={(v) => onGroupMode(v as GroupMode)}>
+              <DropdownMenuRadioItem value="time" data-testid="group-time">By time of day</DropdownMenuRadioItem>
+              <DropdownMenuRadioItem value="area" data-testid="group-area">By area</DropdownMenuRadioItem>
+            </DropdownMenuRadioGroup>
+            <DropdownMenuSeparator />
+          </>
+        )}
+        <DropdownMenuItem onSelect={() => share.share()} disabled={share.busy} data-testid="button-share-week">
+          <Share2 className="mr-2 h-4 w-4" /> Share my week
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={onSkip} data-testid="button-skip-today">
+          <SkipForward className="mr-2 h-4 w-4" /> {skipped ? "Count today again" : "Skip today"}
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -356,6 +359,11 @@ function ChecklistSection({
 }) {
   const [showDone, setShowDone] = useState(false);
   const [showGiven, setShowGiven] = useState(false);
+  const [showBonus, setShowBonus] = useState(() => localStorage.getItem("inhabituate-show-bonus") === "1");
+  const toggleBonus = () => {
+    localStorage.setItem("inhabituate-show-bonus", showBonus ? "0" : "1");
+    setShowBonus(!showBonus);
+  };
   const storeKey = `inhabituate-collapsed-${sectionId}`;
   const [collapsed, setCollapsed] = useState(() => {
     const v = localStorage.getItem(storeKey);
@@ -368,7 +376,7 @@ function ChecklistSection({
     });
   };
 
-  const { missed, focus, focusArea } = useCoach();
+  const { missed, focusArea } = useCoach();
   const { markMissed, markNoChance, categories, habits: allHabits, skippedByType, curve } = useHabits();
   const key = period.key;
   const settled = (h: HabitWithCompletions) => isMissedOn(h, key) || isNoChance(h, key);
@@ -463,7 +471,19 @@ function ChecklistSection({
                 const grade = g.area ? areaGrade.get(g.area.id) : undefined;
                 return (
                   <div key={g.id} data-testid={g.label ? (g.area !== undefined ? `area-${g.id}` : `routine-${g.id}`) : undefined}>
-                    {g.label && (
+                    {g.id === "bonus" ? (
+                      <button
+                        type="button"
+                        onClick={toggleBonus}
+                        aria-expanded={showBonus}
+                        className="pressable mb-1.5 flex w-full items-center gap-1.5 px-1 text-left text-[12px] font-semibold uppercase tracking-wide text-muted-foreground"
+                        data-testid="toggle-bonus"
+                      >
+                        <span>⭐</span> Bonus · {g.habits.length}
+                        <span className="font-medium normal-case tracking-normal">· never lowers your grade</span>
+                        <ChevronDown className={cn("ml-auto h-4 w-4 transition-transform", !showBonus && "-rotate-90")} />
+                      </button>
+                    ) : g.label && (
                       <p className="mb-1.5 flex items-center gap-1.5 px-1 text-[12px] font-semibold uppercase tracking-wide text-muted-foreground">
                         <span>{g.emoji}</span> <span className="truncate">{g.label}</span>
                         {g.id === nowPart && <span className="rounded-full bg-primary/15 px-1.5 py-px text-[10px] text-primary">Now</span>}
@@ -472,7 +492,6 @@ function ChecklistSection({
                             Focus
                           </span>
                         )}
-                        {g.id === "bonus" && <span className="font-medium normal-case tracking-normal">· never lowers your grade</span>}
                         {grade && grade.total > 0 && (
                           <span className="ml-auto shrink-0 rounded-full px-1.5 py-px text-[11px] font-bold normal-case tracking-normal" style={{ color: gradeHex(grade.pct), backgroundColor: `${gradeHex(grade.pct)}1f` }}>
                             {calculateGrade(grade.pct)}
@@ -480,27 +499,25 @@ function ChecklistSection({
                         )}
                       </p>
                     )}
+                    {(g.id !== "bonus" || showBonus) && (
                     <RowGroup className={cn(skipped && "opacity-60")}>
                       {g.habits.map((h) => (
                         <HabitRow
                           key={h.id}
                           habit={h}
                           checked={false}
-                          meta={
-                            focus?.id === h.id ? (
-                              <span className="font-medium text-amber-600">⭐ This week's focus</span>
-                            ) : missed.has(h.id) && period.type === "daily" ? (
-                              <span className="font-medium text-orange-600" data-testid={`missed-${h.id}`}>
-                                Missed last time · don't miss twice
-                              </span>
-                            ) : h.after && byId.get(h.after) ? (
-                              <span data-testid={`after-${h.id}`}>
-                                ↳ After {byId.get(h.after)!.emoji} {byId.get(h.after)!.title}
-                              </span>
-                            ) : (
-                              habitHint(h)
-                            )
+                          showArea={false}
+                          flag={
+                            missed.has(h.id) && period.type === "daily" && !h.bonus ? (
+                              <span
+                                className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-orange-500 ring-2 ring-card"
+                                title="Missed last time: don't miss twice"
+                                aria-label="Missed last time"
+                                data-testid={`missed-${h.id}`}
+                              />
+                            ) : undefined
                           }
+                          meta={habitHint(h, key, byId.get(h.after ?? ""))}
                           leaveOnCheck={wouldComplete(h, key)}
                           progress={progressIn(h, key)}
                           onToggle={() => onToggle(h)}
@@ -509,6 +526,7 @@ function ChecklistSection({
                         />
                       ))}
                     </RowGroup>
+                    )}
                   </div>
                 );
               })}
@@ -532,7 +550,16 @@ function ChecklistSection({
           {showDone && (
             <RowGroup className="animate-rise-in">
               {done.map((h) => (
-                <HabitRow key={h.id} habit={h} checked meta={doneHint(h, key)} progress={progressIn(h, key)} onToggle={() => onToggle(h)} />
+                <HabitRow
+                  key={h.id}
+                  habit={h}
+                  checked
+                  showArea={false}
+                  meta={doneHint(h, key)}
+                  progress={progressIn(h, key)}
+                  onToggle={() => onToggle(h)}
+                  trailing={h.rate ? <RatingChip rating={ratingOn(h, key)} onClick={() => askRating(h.id, key)} testId={`rate-${h.id}`} /> : undefined}
+                />
               ))}
             </RowGroup>
           )}
@@ -583,13 +610,21 @@ function ChecklistSection({
   );
 }
 
-/** Small hints under a habit: its question, Day One, situational. */
-function habitHint(h: HabitWithCompletions) {
+/** Small hints under a habit: count so far, stacking, and icons for write-in, Day One, rating, situational. */
+function habitHint(h: HabitWithCompletions, key: string, anchor?: HabitWithCompletions) {
+  const p = progressIn(h, key);
   const bits: string[] = [];
-  if (h.prompt) bits.push(`✍️ ${h.prompt === h.title ? "Write it down" : h.prompt}`);
-  if (h.dayOne) bits.push("📓 Day One");
-  if (h.situational) bits.push("When it comes up");
-  return bits.length ? <span className="truncate">{bits.join(" · ")}</span> : undefined;
+  if (h.amount && p.target > 1) bits.push(`${p.count} of ${p.target} ${h.amount.unit}`);
+  else if (p.target > 1) bits.push(`${p.count} of ${p.target} days`);
+  if (anchor) bits.push(`↳ after ${anchor.emoji}`);
+  if (h.situational) bits.push("if it comes up");
+  const icons = [h.prompt && "✍️", h.dayOne && "📓"].filter(Boolean).join(" ");
+  if (icons) bits.push(icons);
+  return bits.length ? (
+    <span className="truncate" data-testid={anchor ? `after-${h.id}` : undefined}>
+      {bits.join(" · ")}
+    </span>
+  ) : undefined;
 }
 
 /** What you wrote, shown under a done write-in habit. */

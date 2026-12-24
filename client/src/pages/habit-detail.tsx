@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react";
 import { useLocation } from "wouter";
-import { ChevronLeft, ChevronRight, Flame, Pause, Pencil, Play, SkipForward, Trophy, CheckCheck } from "lucide-react";
+import { ChevronLeft, ChevronRight, Flame, Pause, Pencil, Play, SkipForward, Trophy, CheckCheck, Gauge } from "lucide-react";
+import { RatingChip, ratingColor } from "@/components/rating-bar";
+import { askRating } from "@/lib/rating";
 import { PageBody, PageHeader, SectionTitle, YearPill } from "@/components/app-shell";
 import { GradeRing } from "@/components/grade-ring";
 import { HabitIcon } from "@/components/habit-row";
@@ -31,6 +33,9 @@ import {
   isNoChance,
   periodFromKey as periodOf,
   isMissedOn,
+  creditFor,
+  showedUp,
+  RATING_LABELS,
   unitName,
   type Period,
 } from "@/lib/periods";
@@ -212,6 +217,16 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
                 label={`${selectedYear} so far`}
                 value={`${yearStat.completed} of ${yearStat.total}`}
               />
+              {habit.rate && (
+                <Stat
+                  icon={<Gauge className="h-4 w-4 text-sky-600" />}
+                  label="Showed up"
+                  value={(() => {
+                    const su = showedUp(habit, `${selectedYear}`, `${selectedYear}~`);
+                    return su.count ? `${su.avg} / 7 · ${RATING_LABELS[Math.round(su.avg) - 1]}` : "Not rated yet";
+                  })()}
+                />
+              )}
             </div>
           </div>
         </section>
@@ -231,6 +246,7 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
               curve={curve}
             />
             <WriteInHistory habit={habit} />
+            <RatingHistory habit={habit} />
 
             <SectionTitle>Year at a glance</SectionTitle>
             <YearHeatmap
@@ -247,7 +263,11 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
             />
           </>
         ) : (
-          <PeriodHistory habit={habit} year={selectedYear} skipped={skipped} now={now} onTap={(k) => tap(habit, k)} />
+          <>
+            <PeriodHistory habit={habit} year={selectedYear} skipped={skipped} now={now} onTap={(k) => tap(habit, k)} />
+            <WriteInHistory habit={habit} />
+            <RatingHistory habit={habit} />
+          </>
         )}
 
         <Legend />
@@ -345,15 +365,19 @@ function DailyHistory({
   const byMonth = Array.from({ length: 12 }, (_, m) => {
     let total = 0;
     let completed = 0;
+    let score = 0;
     const n = new Date(year, m + 1, 0).getDate();
     for (let d = 1; d <= n; d++) {
       const k = dateKey(new Date(year, m, d));
       const st = cellState(habit, k, skipped, currentKey);
       if (k === currentKey && st === "missed" && !isMissedOn(habit, k)) continue; // today still in progress
       if (st === "done" || st === "missed") total++;
-      if (st === "done") completed++;
+      if (st === "done") {
+        completed++;
+        score += creditFor(habit, k);
+      }
     }
-    return makeStat(completed, total, curve);
+    return makeStat(completed, total, curve, score);
   });
 
   return (
@@ -471,6 +495,51 @@ function Legend() {
 }
 
 /** Past answers of a write-in habit, newest first. */
+/** Recent "how you showed up" ratings; tap one to change it. */
+function RatingHistory({ habit }: { habit: HabitWithCompletions }) {
+  const [all, setAll] = useState(false);
+  if (!habit.rate) return null;
+  const done = habit.completions.filter((c) => c.completed).sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (!done.length) return null;
+  const shown = all ? done : done.slice(0, 14);
+  const last30 = done.slice(0, 30).filter((c) => c.rating);
+  const avg = last30.length ? Math.round((last30.reduce((a, c) => a + c.rating!, 0) / last30.length) * 10) / 10 : 0;
+  return (
+    <>
+      <SectionTitle right={last30.length ? `Recent average ${avg}` : undefined}>How you showed up</SectionTitle>
+      <div className="rounded-2xl bg-card p-3 ring-1 ring-border/50" data-testid="rating-history">
+        <div className="flex h-16 items-end gap-1">
+          {[...done.slice(0, 30)].reverse().map((c) => (
+            <span
+              key={c.id}
+              className="flex-1 rounded-t"
+              style={{ height: c.rating ? `${(c.rating / 7) * 100}%` : "6%", backgroundColor: c.rating ? ratingColor(c.rating) : "hsl(var(--muted))" }}
+              title={c.date}
+            />
+          ))}
+        </div>
+        <div className="mt-3 divide-y divide-border/60">
+          {shown.map((c) => (
+            <div key={c.id} className="flex items-center justify-between py-1.5 text-sm">
+              <span className="text-muted-foreground">
+                {habit.type === "daily"
+                  ? periodOf("daily", c.date).start.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })
+                  : periodOf(habit.type, c.date).label}
+              </span>
+              <RatingChip rating={c.rating} onClick={() => askRating(habit.id, c.date)} testId={`rating-chip-${c.date}`} />
+            </div>
+          ))}
+        </div>
+        {done.length > 14 && (
+          <button type="button" onClick={() => setAll((v) => !v)} className="pressable w-full pt-1 text-[13px] font-medium text-primary">
+            {all ? "Show fewer" : `Show all ${done.length}`}
+          </button>
+        )}
+      </div>
+    </>
+  );
+}
+
 function WriteInHistory({ habit }: { habit: HabitWithCompletions }) {
   const [all, setAll] = useState(false);
   const entries = habit.completions.filter((c) => c.text).sort((a, b) => (a.date < b.date ? 1 : -1));

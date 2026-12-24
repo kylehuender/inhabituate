@@ -360,62 +360,6 @@ export default function SettingsPage() {
           </div>
         </Group>
 
-        <Group
-          title="Grading"
-          footer={
-            curveEnabled
-              ? curveValue < 0
-                ? `Grades are lowered by ${Math.abs(curveValue)}%. 80% completion shows as ${Math.round(80 * (1 + curveValue / 100))}%.`
-                : curveValue > 0
-                  ? `Grades are boosted by ${curveValue}%. 80% completion shows as ${Math.min(100, Math.round(80 * (1 + curveValue / 100)))}%.`
-                  : "No curve applied."
-              : "A curve raises or lowers every grade by a set amount."
-          }
-        >
-          <Row label="Grade curve">
-            <Switch checked={curveEnabled} onCheckedChange={handleCurveEnabledChange} data-testid="switch-curve-enabled" />
-          </Row>
-          {curveEnabled && (
-            <div className="space-y-3 px-4 py-4">
-              <div className="flex items-center justify-between text-sm">
-                <span className="font-medium">{getCurveLabel(curveValue)}</span>
-                <span className="tabular text-muted-foreground">{curveValue > 0 ? `+${curveValue}%` : `${curveValue}%`}</span>
-              </div>
-              <Slider
-                value={[curveValue]}
-                onValueChange={handleCurveValueChange}
-                onValueCommit={handleCurveValueCommit}
-                min={-50}
-                max={50}
-                step={5}
-                data-testid="slider-curve-value"
-              />
-              <div className="flex justify-between text-[11px] text-muted-foreground">
-                <span>Stricter</span>
-                <span>Looser</span>
-              </div>
-            </div>
-          )}
-          <details className="group">
-            <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-4 text-[15px]">
-              Grade scale
-              <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" />
-            </summary>
-            <p className="px-4 pb-3 text-xs leading-relaxed text-muted-foreground">
-              Grades count every day, week and month since you added a habit, except skipped ones, paused stretches
-              and days a habit isn't due. The day, week or month in progress only counts once you've finished it, so
-              it never drags your grade down early.
-            </p>
-            <div className="grid grid-cols-4 gap-2 px-4 pb-4">
-              {SCALE.map(([g, rule]) => (
-                <div key={g} className="rounded-xl bg-muted px-2 py-1.5 text-center">
-                  <p className="font-bold" style={{ color: gradeHex(SCALE_PCT[g]) }}>{g}</p>
-                  <p className="tabular text-[11px] text-muted-foreground">{rule}</p>
-                </div>
-              ))}
-            </div>
-          </details>
-        </Group>
 
         <Group title="Your habits">
           <LinkRow icon={Trophy} label="Year in review" href="/review" testId="link-review" />
@@ -476,8 +420,87 @@ export default function SettingsPage() {
 
         <FocusAreaSettings />
 
-        <AiCoachSettings />
 
+
+        <Group
+          title="Your data"
+          footer={`Your habits are saved only on this phone. Download a backup now and then (to iCloud Drive, Google Drive or Files) so you can restore it on a new phone. ${
+            lastBackup ? `Last backup: ${lastBackup.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.` : "No backup yet."
+          }`}
+        >
+          <ActionRow icon={Download} label="Download backup" onClick={handleDownloadBackup} testId="button-download-backup" />
+          <ActionRow icon={Upload} label="Restore from backup" onClick={() => restoreInputRef.current?.click()} testId="button-restore-backup" />
+          <ActionRow icon={RotateCcw} label="Start over" onClick={() => setConfirmReset(true)} testId="button-reset-data" destructive />
+          <input ref={restoreInputRef} type="file" accept="application/json,.json" className="hidden" onChange={handleRestoreFile} data-testid="input-restore-file" />
+        </Group>
+
+
+        <details className="group/adv mt-6" data-testid="settings-advanced">
+          <summary className="pressable flex min-h-[48px] cursor-pointer list-none items-center justify-between rounded-2xl bg-card px-4 text-[15px] font-medium shadow-sm ring-1 ring-border/50">
+            <span>
+              Advanced
+              <span className="block text-xs font-normal text-muted-foreground">Grading, AI coach, reminders, spreadsheet export</span>
+            </span>
+            <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open/adv:rotate-90" />
+          </summary>
+        <Group
+          title="Grading"
+          footer={
+            curveEnabled
+              ? curveValue < 0
+                ? `Grades are lowered by ${Math.abs(curveValue)}%. 80% completion shows as ${Math.round(80 * (1 + curveValue / 100))}%.`
+                : curveValue > 0
+                  ? `Grades are boosted by ${curveValue}%. 80% completion shows as ${Math.min(100, Math.round(80 * (1 + curveValue / 100)))}%.`
+                  : "No curve applied."
+              : "A curve raises or lowers every grade by a set amount."
+          }
+        >
+          <RatingCreditRow />
+          <Row label="Grade curve">
+            <Switch checked={curveEnabled} onCheckedChange={handleCurveEnabledChange} data-testid="switch-curve-enabled" />
+          </Row>
+          {curveEnabled && (
+            <div className="space-y-3 px-4 py-4">
+              <div className="flex items-center justify-between text-sm">
+                <span className="font-medium">{getCurveLabel(curveValue)}</span>
+                <span className="tabular text-muted-foreground">{curveValue > 0 ? `+${curveValue}%` : `${curveValue}%`}</span>
+              </div>
+              <Slider
+                value={[curveValue]}
+                onValueChange={handleCurveValueChange}
+                onValueCommit={handleCurveValueCommit}
+                min={-50}
+                max={50}
+                step={5}
+                data-testid="slider-curve-value"
+              />
+              <div className="flex justify-between text-[11px] text-muted-foreground">
+                <span>Stricter</span>
+                <span>Looser</span>
+              </div>
+            </div>
+          )}
+          <details className="group">
+            <summary className="flex min-h-[48px] cursor-pointer list-none items-center justify-between px-4 text-[15px]">
+              Grade scale
+              <ChevronRight className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-90" />
+            </summary>
+            <p className="px-4 pb-3 text-xs leading-relaxed text-muted-foreground">
+              Grades count every day, week and month since you added a habit, except skipped ones, paused stretches
+              and days a habit isn't due. The day, week or month in progress only counts once you've finished it, so
+              it never drags your grade down early.
+            </p>
+            <div className="grid grid-cols-4 gap-2 px-4 pb-4">
+              {SCALE.map(([g, rule]) => (
+                <div key={g} className="rounded-xl bg-muted px-2 py-1.5 text-center">
+                  <p className="font-bold" style={{ color: gradeHex(SCALE_PCT[g]) }}>{g}</p>
+                  <p className="tabular text-[11px] text-muted-foreground">{rule}</p>
+                </div>
+              ))}
+            </div>
+          </details>
+        </Group>
+        <AiCoachSettings />
         <Group
           title="Reminders"
           footer={
@@ -508,18 +531,10 @@ export default function SettingsPage() {
           </details>
         </Group>
 
-        <Group
-          title="Your data"
-          footer={`Your habits are saved only on this phone. Download a backup now and then (to iCloud Drive, Google Drive or Files) so you can restore it on a new phone. ${
-            lastBackup ? `Last backup: ${lastBackup.toLocaleDateString(undefined, { month: "long", day: "numeric", year: "numeric" })}.` : "No backup yet."
-          } The spreadsheet has Daily, Weekly and Monthly tabs like your original sheet; open it in Google Sheets or Excel.`}
-        >
-          <ActionRow icon={Download} label="Download backup" onClick={handleDownloadBackup} testId="button-download-backup" />
-          <ActionRow icon={Sheet} label={`Export ${selectedYear} to a spreadsheet`} onClick={handleExportSheet} testId="button-export-sheet" />
-          <ActionRow icon={Upload} label="Restore from backup" onClick={() => restoreInputRef.current?.click()} testId="button-restore-backup" />
-          <ActionRow icon={RotateCcw} label="Start over" onClick={() => setConfirmReset(true)} testId="button-reset-data" destructive />
-          <input ref={restoreInputRef} type="file" accept="application/json,.json" className="hidden" onChange={handleRestoreFile} data-testid="input-restore-file" />
-        </Group>
+          <Group title="Spreadsheet" footer="Daily, Weekly and Monthly tabs like your original sheet; open it in Google Sheets or Excel.">
+            <ActionRow icon={Sheet} label={`Export ${selectedYear} to a spreadsheet`} onClick={handleExportSheet} testId="button-export-sheet" />
+          </Group>
+        </details>
 
         <p className="mt-8 text-center text-xs text-muted-foreground">InHabituate · Saved on this device</p>
 
@@ -728,6 +743,33 @@ function AiCoachSettings() {
 }
 
 /** Weekly focus area: rotate through areas, stick to one, or turn it off. */
+/** "Showed up" ratings count as partial credit in grades. */
+function RatingCreditRow() {
+  const { profile, habits } = useHabits();
+  const on = !!profile?.ratingCredit;
+  const rated = habits.filter((h) => h.rate).length;
+  const save = async (ratingCredit: boolean) => {
+    queryClient.setQueryData(["/api/auth/user"], (u: any) => (u ? { ...u, ratingCredit } : u));
+    await apiRequest("PATCH", "/api/auth/profile", { ratingCredit });
+    queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
+    queryClient.invalidateQueries({ queryKey: ["/api/stats/overall"] });
+  };
+  return (
+    <div className="px-4 py-3">
+      <div className="flex items-center justify-between gap-3">
+        <span className="text-[15px]">Ratings count toward grades</span>
+        <Switch checked={on} onCheckedChange={save} data-testid="switch-rating-credit" />
+      </div>
+      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+        {on
+          ? "A rated habit earns partial credit for how you showed up: 1 of 7 counts as half done, 4 as three-quarters, 7 as fully done."
+          : "Doing a rated habit counts as fully done. How you showed up is tracked as its own score."}
+        {rated === 0 && " Turn on “Rate how it went” for a habit to use this."}
+      </p>
+    </div>
+  );
+}
+
 function FocusAreaSettings() {
   const { profile, categories, habits } = useHabits();
   const used = rotation(categories, habits);

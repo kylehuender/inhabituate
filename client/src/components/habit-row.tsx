@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { Ban, BarChart3, Check, CircleSlash, Pencil, Trash2 } from "lucide-react";
+import { Ban, BarChart3, Check, CircleSlash, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { openHabitEditor, requestDeleteHabit, setOpenRow, useOpenRow } from "@/lib/habitEditor";
+import { openHabitEditor, setOpenRow, useOpenRow } from "@/lib/habitEditor";
 import { haptic } from "@/lib/useHabits";
 import type { HabitWithCompletions } from "@shared/schema";
 import { compactAmount, type Progress } from "@/lib/periods";
@@ -71,7 +71,7 @@ const RIGHT_OPEN = ACTION_W; // swipe right: Stats
  * holding opens the edit sheet. Vertical drags are left to the page.
  */
 /** Narrower buttons when four share the row. */
-export const actionWidth = (leftActions: number) => (leftActions >= 4 ? 68 : ACTION_W);
+export const actionWidth = (leftActions: number) => (leftActions >= 4 ? 68 : leftActions === 1 ? 88 : ACTION_W);
 
 function useRowGestures(habitId: string, leftActions = 2) {
   const LEFT_OPEN = -actionWidth(leftActions) * leftActions; // swipe left: (Didn't come up +) (Not today +) Edit + Delete
@@ -236,6 +236,8 @@ export function HabitRow({
   progress,
   onMiss,
   onNoChance,
+  showArea = true,
+  flag,
 }: {
   habit: HabitWithCompletions;
   checked: boolean;
@@ -250,19 +252,24 @@ export function HabitRow({
   onMiss?: () => void;
   /** Situational habits: "Didn't come up" (neutral for grades). */
   onNoChance?: () => void;
+  /** Show the area's colour dot and name under the title (off where the list is already grouped). */
+  showArea?: boolean;
+  /** A small marker on the icon, e.g. "missed last time". */
+  flag?: ReactNode;
 }) {
   const [leaving, setLeaving] = useState(false);
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
   const [, navigate] = useLocation();
   const shown = optimistic ?? checked;
-  const leftCount = 2 + (onMiss ? 1 : 0) + (onNoChance ? 1 : 0);
+  // Swipe left: "this isn't happening" actions; Edit only where there are none (hold to edit anywhere).
+  const leftCount = Math.max(1, (onMiss ? 1 : 0) + (onNoChance ? 1 : 0));
   const aw = actionWidth(leftCount);
   const gest = useRowGestures(habit.id, leftCount);
 
   const handle = () => {
     if (disabled || leaving) return;
     const next = !checked;
-    if (habit.amount && habit.type === "daily") {
+    if (habit.amount) {
       onToggle(next); // opens the amount sheet
       return;
     }
@@ -316,22 +323,19 @@ export function HabitRow({
               width={aw}
               />
             )}
-            <SwipeAction
-              label="Edit"
-              icon={<Pencil className="h-5 w-5" />}
-              className="bg-slate-500"
-              onClick={() => openHabitEditor(habit.id)}
-              testId={`swipe-edit-${habit.id}`}
-              width={aw}
-            />
-            <SwipeAction
-              label="Delete"
-              icon={<Trash2 className="h-5 w-5" />}
-              className="bg-destructive"
-              onClick={() => requestDeleteHabit(habit.id)}
-              testId={`swipe-delete-${habit.id}`}
-              width={aw}
-            />
+            {!onMiss && !onNoChance && (
+              <SwipeAction
+                label="Edit"
+                icon={<Pencil className="h-5 w-5" />}
+                className="bg-slate-500"
+                onClick={() => {
+                  gest.close();
+                  openHabitEditor(habit.id);
+                }}
+                testId={`swipe-edit-${habit.id}`}
+                width={aw}
+              />
+            )}
           </div>
         </div>
       )}
@@ -360,22 +364,31 @@ export function HabitRow({
           className="pressable flex min-h-[52px] min-w-0 flex-1 items-center gap-3 text-left"
           data-testid={`checkbox-habit-${habit.id}`}
         >
-          <HabitIcon habit={habit} />
+          <span className="relative">
+            <HabitIcon habit={habit} />
+            {flag}
+          </span>
           <span className="min-w-0 flex-1">
             <span className="line-clamp-2 text-[15px] font-semibold leading-snug">
               {habit.title}
             </span>
-            {(meta || habit.category || (progress && progress.target > 1)) && (
-              <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
-                {habit.category && <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: habit.category.color }} />}
-                {meta ??
-                (progress && progress.target > 1
-                  ? habit.amount && habit.type === "daily"
-                    ? `${compactAmount(progress.count)} of ${compactAmount(progress.target)} ${habit.amount.unit}${habit.category ? ` · ${habit.category.name}` : ""}`
-                    : `${progress.count} of ${progress.target} days this week${habit.category ? ` · ${habit.category.name}` : ""}`
-                  : habit.category?.name)}
-              </span>
-            )}
+            {(() => {
+              const area = showArea && habit.category ? habit.category : null;
+              const count =
+                progress && progress.target > 1
+                  ? habit.amount
+                    ? `${compactAmount(progress.count)} of ${compactAmount(progress.target)} ${habit.amount.unit}`
+                    : `${progress.count} of ${progress.target} days this week`
+                  : "";
+              const body = meta ?? ([count, area?.name].filter(Boolean).join(" · ") || null);
+              if (!body) return null;
+              return (
+                <span className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  {area && <span className="h-1.5 w-1.5 shrink-0 rounded-full" style={{ backgroundColor: area.color }} />}
+                  {body}
+                </span>
+              );
+            })()}
           </span>
         </button>
         {trailing}

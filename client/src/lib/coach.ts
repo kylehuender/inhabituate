@@ -314,6 +314,27 @@ export function coachTips(habits: Habit[], skipped: Skipped, days: Day[], now: D
     });
   }
 
+  // Doing it, but not showing up well: a rated habit with low recent ratings.
+  for (const h of habits) {
+    if (!h.rate || h.type !== "daily") continue;
+    const recent = h.completions
+      .filter((c) => c.completed && typeof c.rating === "number" && c.date <= today)
+      .sort((a, b) => (a.date < b.date ? 1 : -1))
+      .slice(0, 7);
+    if (recent.length < 3) continue;
+    const low = recent.filter((c) => c.rating! <= 3).length;
+    if (low >= 3) {
+      tips.push({
+        id: `showup-${h.id}-${recent[0].date}`,
+        emoji: "🪞",
+        title: `Showing up for ${h.title.length > 32 ? h.title.slice(0, 30) + "…" : h.title}`,
+        body: `You're doing it, but ${low} of the last ${recent.length} times felt like 3 or lower. What would a 5 look like next time? Pick one small thing to do differently.${whyOf(h)}`,
+        href: `/habits/${h.id}`,
+      });
+      break;
+    }
+  }
+
   if (!tips.length) {
     tips.push({ id: "default", emoji: "🌱", title: "Small steps add up", body: "Consistency beats intensity. Show up today, even if it's a small version of the habit." });
   }

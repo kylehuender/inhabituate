@@ -85,6 +85,7 @@ export function ImportSheet({ open, onOpenChange }: { open: boolean; onOpenChang
           prompt: r.prompt,
           dayOne: r.dayOne,
           situational: r.situational,
+          rate: r.rate,
           bonus: r.bonus,
           timeOfDay: r.timeOfDay,
         })),
@@ -204,6 +205,7 @@ export function ImportSheet({ open, onOpenChange }: { open: boolean; onOpenChang
                           {r.prompt && <Chip>✍️ Write-in</Chip>}
                           {r.dayOne && <Chip>📓 Day One</Chip>}
                           {r.situational && <Chip>When it comes up</Chip>}
+                          {r.rate && <Chip>Rated 1–7</Chip>}
                           {r.timeOfDay && <Chip>{r.timeOfDay === "morning" ? "🌅 Morning" : r.timeOfDay === "evening" ? "🌙 Evening" : "☀️ Afternoon"}</Chip>}
                           {r.duplicate && <Chip>Already added</Chip>}
                         </span>

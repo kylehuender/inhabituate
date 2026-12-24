@@ -18,6 +18,7 @@ import {
   isPausedIn,
   isScheduled,
   isMissedOn,
+  creditFor,
   isNoChance,
   makeStat,
   progressIn,
@@ -86,12 +87,16 @@ export default function PeriodPage({ type }: { type: HabitType }) {
   const statFor = (key: string) => {
     let total = 0;
     let completed = 0;
+    let score = 0;
     for (const h of list) {
       if (!isScheduled(h, key) || h.bonus) continue;
       total++;
-      if (isDone(h, key)) completed++;
+      if (isDone(h, key)) {
+        completed++;
+        score += creditFor(h, key);
+      }
     }
-    return makeStat(completed, total, curve);
+    return makeStat(completed, total, curve, score);
   };
 
   /** Why a habit isn't due in the selected period, if it isn't. */
@@ -292,7 +297,7 @@ export default function PeriodPage({ type }: { type: HabitType }) {
               )}
               {list.length > 0 && (
                 <p className="mt-2 px-1 text-xs text-muted-foreground">
-                  Tap a habit to check it off. Swipe left for Not today, Edit or Delete; right (or tap its grade) for stats.{" "}
+                  Tap a habit to check it off. Swipe left for Not today, right (or tap its grade) for stats, or hold to edit.{" "}
                   <Link href={`/reorder/${type}`} className="font-medium text-primary" data-testid="link-reorder-period">
                     Reorder
                   </Link>

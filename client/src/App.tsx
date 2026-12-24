@@ -34,6 +34,7 @@ import { AchievementWatcher } from "@/components/coach";
 import { applyAccent, applyAppIcon } from "@/lib/themes";
 import { AmountSheet } from "@/components/amount-sheet";
 import { WriteInSheet } from "@/components/write-in-sheet";
+import { RatingBar } from "@/components/rating-bar";
 
 // When the app comes back to the foreground on a new day, reload so
 // "today" and the grades are current.
@@ -188,6 +189,7 @@ function Shell() {
       <AchievementWatcher />
       <AmountSheet />
       <WriteInSheet />
+      <RatingBar />
       <TabBar />
     </YearProvider>
   );

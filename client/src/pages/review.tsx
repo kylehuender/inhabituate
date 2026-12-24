@@ -3,6 +3,7 @@ import { Link } from "wouter";
 import { CalendarCheck2, CheckCheck, Flame, Sparkles, TrendingDown, TrendingUp } from "lucide-react";
 import { PageBody, PageHeader, SectionTitle, YearPill } from "@/components/app-shell";
 import { areaYearStat } from "@/lib/areas";
+import { showedUp } from "@/lib/periods";
 import { cn } from "@/lib/utils";
 import { GradeChip, GradeRing } from "@/components/grade-ring";
 import { HabitIcon } from "@/components/habit-row";
@@ -52,7 +53,17 @@ export default function ReviewPage() {
       catMap.set(key, entry);
     }
     const categories = Array.from(catMap.values())
-      .map((c) => ({ ...c, pct: areaYearStat(c.list, year, skippedByType, curve, now).pct }))
+      .map((c) => {
+        // Average "showed up" rating across the area's rated habits this year.
+        let sum = 0;
+        let n = 0;
+        for (const h of c.list) {
+          const su = showedUp(h, `${year}`, `${year}~`);
+          sum += su.avg * su.count;
+          n += su.count;
+        }
+        return { ...c, pct: areaYearStat(c.list, year, skippedByType, curve, now).pct, showedUp: n ? Math.round((sum / n) * 10) / 10 : 0 };
+      })
       .sort((a, b) => b.pct - a.pct);
 
     // Rank habits with at least a few graded periods so one lucky day doesn't top the list.
@@ -177,6 +188,11 @@ export default function ReviewPage() {
                           {c.emoji ? <span>{c.emoji}</span> : <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: c.color }} />}
                           {c.name}
                         </span>
+                        {c.showedUp > 0 && (
+                          <span className="ml-auto mr-2 text-xs text-muted-foreground" data-testid="text-area-showed-up">
+                            showed up {c.showedUp}/7
+                          </span>
+                        )}
                         <span className="tabular font-semibold" style={{ color: gradeHex(c.pct) }}>
                           {calculateGrade(c.pct)} · {c.pct}%
                         </span>

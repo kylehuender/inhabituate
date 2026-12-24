@@ -33,12 +33,14 @@ export function areaYearStat(
   const core = habits.filter((h) => !h.bonus);
   let completed = 0;
   let total = 0;
+  let score = 0;
   for (const h of core.length ? core : habits) {
     const s = habitYearStat(h, year, skipped[h.type] ?? new Set(), undefined, now);
     completed += s.completed;
     total += s.total;
+    score += (s.pct / 100) * s.total;
   }
-  return makeStat(completed, total, curve);
+  return makeStat(completed, total, curve, score);
 }
 
 export type FocusSetting = NonNullable<User["focusArea"]>;

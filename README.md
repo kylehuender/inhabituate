@@ -8,16 +8,25 @@ works offline, and keeps all of your data **on your phone** (no account, no serv
 
 Five tabs along the bottom:
 
-- **Today**: today's grade so far, your 2027 grade, the last 7 days at a glance, and checklists
-  for today, this week and this month. Checked habits slide away; "Done" lists let you undo.
+- **Today**: one card with today's grade, your year grade and the last 7 days, then a single brief
+  (last week's recap, this week's focus area, the coach's tip; tap a line to open it) and the checklists.
+  Bonus habits, this week, month and quarter fold away; the "···" menu skips the day, groups habits
+  by time or area, and shares your week. Checked habits slide away; "Done" lists let you undo.
 - **Daily / Weekly / Monthly**: pick any day, week or month from the strip, see its grade and check
   habits off. Each habit shows its grade for the year; tap that for the habit's page. The grid
   button switches to the spreadsheet-style view.
 - **Habit page**: grade, current and best streak, a tappable calendar to fix past days, and a by-month chart.
-- **Settings**: name, light/dark theme, grade curve and scale, categories, and **Backup / Restore / Start Over**.
+- **Settings**: name, theme, life areas, focus area, import, and **Backup / Restore / Start Over**.
 - **Schedules**: daily habits can be due on chosen weekdays only; weekly habits can be "N times a week".
 - **Pause** a habit to stop it counting without losing its history; **Undo** after deleting.
-- **Swipe** a habit left to edit or delete, right for stats; **drag to reorder** (Settings → Reorder habits).
+- **Swipe** a habit left for Not today (and Didn't come up), right for stats; **hold** it to edit or delete;
+  **drag to reorder** (Settings → Reorder habits).
+- **How you showed up**: turn on "Rate how it went" for a habit and rate each check-off 1–7. Its "Showed up"
+  score is on the habit's page and per area in Year in review; the coach notices when ratings stay low.
+  Settings → Advanced → Grading → "Ratings count toward grades" makes a rating partial credit
+  (1 = half done, 4 = three-quarters, 7 = fully done).
+- The habit sheet shows the basics; everything else is under **More options**. Settings keeps grading,
+  the AI coach, reminders and spreadsheet export under **Advanced**.
 - **Notes** on any day, a **Year in review** page, an optional **app-icon badge** with habits left today,
   **backup reminders**, and **Export to spreadsheet** (an .xlsx with Daily/Weekly/Monthly tabs like the original sheet).
 - **Coach**: daily tips, "don't miss twice", a Monday recap with a weekly focus habit, easier-schedule

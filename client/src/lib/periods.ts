@@ -371,12 +371,54 @@ export function wouldComplete(habit: HabitLike, key: string, now = new Date()): 
   return prog.count + ch.add.length - ch.remove.length >= prog.target;
 }
 
+// ---------- "how you showed up" ratings ----------
+
+export const RATING_LABELS = ["Very poor", "Poor", "Below average", "Average", "Above average", "Strong", "Excellent"];
+
+/** When on, a rated check-off earns partial credit (set from the profile by useHabits). */
+let ratingCredit = false;
+export function setRatingCredit(on: boolean) {
+  ratingCredit = on;
+}
+export const ratingCreditOn = () => ratingCredit;
+
+export function ratingOn(habit: HabitLike, key: string): number | undefined {
+  const r = habit.completions.find((c) => c.date === key)?.rating;
+  return typeof r === "number" && r >= 1 && r <= 7 ? r : undefined;
+}
+
+/** Credit for a rating: doing it earns at least half; 7 earns full (1 → 50%, 4 → 75%, 7 → 100%). */
+export function ratingToCredit(r: number): number {
+  return 0.5 + (0.5 * (Math.min(7, Math.max(1, r)) - 1)) / 6;
+}
+
+/** How much a done period counts toward grades: 1, or less for a low rating when partial credit is on. */
+export function creditFor(habit: HabitLike, key: string): number {
+  if (!ratingCredit || !habit.rate) return 1;
+  const r = ratingOn(habit, key);
+  return r ? ratingToCredit(r) : 1;
+}
+
+/** Average rating over a set of keys (or all of them), with how many ratings it's from. */
+export function showedUp(habit: HabitLike, from?: string, to?: string): { avg: number; count: number } {
+  let sum = 0;
+  let count = 0;
+  for (const c of habit.completions) {
+    if (!c.completed || typeof c.rating !== "number") continue;
+    if ((from && c.date < from) || (to && c.date > to)) continue;
+    sum += c.rating;
+    count++;
+  }
+  return { avg: count ? Math.round((sum / count) * 10) / 10 : 0, count };
+}
+
 // ---------- grades ----------
 
 export type Stat = { completed: number; total: number; pct: number };
 
-export function makeStat(completed: number, total: number, curve?: { enabled: boolean; value: number }): Stat {
-  const raw = total > 0 ? Math.round((completed / total) * 100) : 0;
+/** `score` (defaults to completed) is what the % is from: done periods weighted by rating credit. */
+export function makeStat(completed: number, total: number, curve?: { enabled: boolean; value: number }, score = completed): Stat {
+  const raw = total > 0 ? Math.round((score / total) * 100) : 0;
   return { completed, total, pct: curve ? applyCurve(raw, curve.enabled, curve.value) : raw };
 }
 
@@ -388,12 +430,16 @@ export function periodStat(
 ): Stat {
   let total = 0;
   let completed = 0;
+  let score = 0;
   for (const h of habits) {
     if (!isScheduled(h, key) || !isCore(h)) continue;
     total++;
-    if (isDone(h, key)) completed++;
+    if (isDone(h, key)) {
+      completed++;
+      score += creditFor(h, key);
+    }
   }
-  return makeStat(completed, total, curve);
+  return makeStat(completed, total, curve, score);
 }
 
 /** Bonus habits done in a period (shown as extra credit). */
@@ -415,15 +461,19 @@ export function habitYearStat(
   const current = periodKeyFor(habit.type, now);
   let total = 0;
   let completed = 0;
+  let score = 0;
   for (const p of periodsInYear(habit.type, year)) {
     if (p.key > current) break;
     if (skipped.has(p.key) || !isScheduled(habit, p.key)) continue;
     const done = isDone(habit, p.key);
     if (p.key === current && !done && !isMissedOn(habit, p.key)) continue;
     total++;
-    if (done) completed++;
+    if (done) {
+      completed++;
+      score += creditFor(habit, p.key);
+    }
   }
-  return makeStat(completed, total, curve);
+  return makeStat(completed, total, curve, score);
 }
 
 /**
@@ -448,19 +498,22 @@ export function dailyAverage(
     if (skipped.has(key)) continue;
     let total = 0;
     let completed = 0;
+    let score = 0;
     let given = 0;
     for (const h of daily) {
       if (!isScheduled(h, key) || !isCore(h)) continue;
       total++;
-      if (marks(h).has(key)) completed++;
-      else if (isMissedOn(h, key)) given++;
+      if (marks(h).has(key)) {
+        completed++;
+        score += creditFor(h, key);
+      } else if (isMissedOn(h, key)) given++;
     }
     if (total === 0) continue;
     completedTotal += completed;
     // Today counts once every habit is either done or marked as not happening.
     if (key === todayK && completed + given < total) continue;
     if (completed === total) perfectDays++;
-    sum += (completed / total) * 100;
+    sum += (score / total) * 100;
     days++;
   }
   return { pct: days ? Math.round(sum / days) : 0, days, completed: completedTotal, perfectDays };

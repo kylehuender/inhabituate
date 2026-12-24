@@ -3,7 +3,8 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { apiRequest, queryClient } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { ToastAction } from "@/components/ui/toast";
-import { dateKey, isDone, isScheduled, periodWord, tapChanges, wouldComplete } from "@/lib/periods";
+import { dateKey, isDone, isScheduled, periodWord, setRatingCredit, tapChanges, wouldComplete } from "@/lib/periods";
+import { askRating } from "@/lib/rating";
 import { openAmount } from "@/lib/amount";
 import { openWriteIn } from "@/lib/writeIn";
 import type { Category, Habit, HabitCompletion, HabitType, HabitWithCompletions, SkippedPeriod, User } from "@shared/schema";
@@ -23,6 +24,7 @@ export type HabitInput = {
   prompt?: string | null;
   dayOne?: boolean;
   bonus?: boolean;
+  rate?: boolean;
 };
 
 export type ImportPayload = {
@@ -54,9 +56,12 @@ export function useHabits() {
 
   const habits = habitsQ.data ?? [];
   const profile = profileQ.data;
+  // Partial credit for ratings is read by the grade math; it's part of `curve` so
+  // anything memoized on the curve recomputes when the setting changes.
+  setRatingCredit(!!profile?.ratingCredit);
   const curve = useMemo(
-    () => ({ enabled: profile?.curveEnabled ?? false, value: profile?.curveValue ?? 0 }),
-    [profile?.curveEnabled, profile?.curveValue],
+    () => ({ enabled: profile?.curveEnabled ?? false, value: profile?.curveValue ?? 0, ratingCredit: !!profile?.ratingCredit }),
+    [profile?.curveEnabled, profile?.curveValue, profile?.ratingCredit],
   );
 
   const skippedByType = useMemo(() => {
@@ -154,8 +159,43 @@ export function useHabits() {
     if (!ch.add.length && !ch.remove.length) return;
     const completes = wouldComplete(habit, key);
     setMarks.mutate({ habitId: habit.id, ...ch });
-    if (completes) offerNext(habit, key);
+    if (completes) afterDone(habit, key);
   };
+
+  /** Just finished a habit: ask how it went (rated habits), else offer the next stacked one. */
+  const afterDone = (habit: HabitWithCompletions, key: string) => {
+    if (habit.rate) window.setTimeout(() => askRating(habit.id, key), 420);
+    else offerNext(habit, key);
+  };
+
+  // How you showed up (1–7) on a done period.
+  const rate = useMutation({
+    mutationFn: (v: { habitId: string; date: string; rating: number | null }) => apiRequest("POST", "/api/completions/rating", v),
+    onMutate: async ({ habitId, date, rating }) => {
+      await queryClient.cancelQueries({ queryKey: ["/api/habits"] });
+      const prev = queryClient.getQueryData<HabitWithCompletions[]>(["/api/habits"]);
+      queryClient.setQueryData<HabitWithCompletions[]>(["/api/habits"], (old) =>
+        old?.map((h) =>
+          h.id !== habitId
+            ? h
+            : {
+                ...h,
+                completions: h.completions.map((c) => {
+                  if (c.date !== date) return c;
+                  const { rating: _r, ...rest } = c;
+                  return rating ? { ...rest, rating } : rest;
+                }),
+              },
+        ),
+      );
+      return { prev };
+    },
+    onError: (_e, _v, ctx) => ctx?.prev && queryClient.setQueryData(["/api/habits"], ctx.prev),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/habits"] });
+      refreshStats();
+    },
+  });
 
   // Mark one habit as not happening this period ("had a drink on a no-alcohol day").
   // It leaves the checklist and counts as a miss straight away. Undo-able.
@@ -418,7 +458,7 @@ export function useHabits() {
     setAmount: (habit: HabitWithCompletions, key: string, value: number) => {
       const was = isDone(habit, key);
       setValue.mutate({ habitId: habit.id, date: key, value });
-      if (!was && habit.amount && value >= habit.amount.target) offerNext(habit, key);
+      if (!was && habit.amount && value >= habit.amount.target) afterDone(habit, key);
     },
     toggleSkip: (type: HabitType, dateKey: string) => toggleSkip.mutate({ type, dateKey }),
     createHabit,
@@ -432,9 +472,14 @@ export function useHabits() {
     saveText: (habit: HabitWithCompletions, key: string, text: string) => {
       const was = isDone(habit, key);
       setText.mutate({ habitId: habit.id, date: key, text });
-      if (!was) offerNext(habit, key);
+      if (!was) afterDone(habit, key);
     },
     importHabits,
+    /** Set how you showed up (1–7), or null to clear. Then offer the next stacked habit. */
+    rateHabit: (habit: HabitWithCompletions, key: string, rating: number | null, offer = false) => {
+      rate.mutate({ habitId: habit.id, date: key, rating });
+      if (offer) offerNext(habit, key);
+    },
     reorder,
     notes: notesQ.data ?? {},
     setNote,

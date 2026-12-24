@@ -51,6 +51,8 @@ export type Habit = {
   dayOne?: boolean;
   /** Bonus habits earn credit but never lower your daily grade. */
   bonus?: boolean;
+  /** Ask "how did you show up?" (1–7) when it's checked off. */
+  rate?: boolean;
 };
 
 export type TimeOfDay = "morning" | "afternoon" | "evening";
@@ -72,6 +74,8 @@ export type HabitCompletion = {
   value?: number;
   /** Write-in habits: what you wrote. */
   text?: string;
+  /** How you showed up, 1 (very poor) to 7 (excellent). */
+  rating?: number;
 };
 
 export type SkippedPeriod = {
@@ -118,6 +122,8 @@ export type User = {
   accent?: string | null;
   /** Home Screen icon name (see lib/themes.ts). */
   appIcon?: string | null;
+  /** Count "showed up" ratings as partial credit in grades. */
+  ratingCredit?: boolean;
   /** Weekly focus area: rotate through areas, stick to one, or off. */
   focusArea?: { mode: "rotate" | "fixed" | "off"; categoryId?: string | null } | null;
   /** AI coach letters (the API key is kept separately and never backed up). */

@@ -22,6 +22,8 @@ export type ParsedHabit = {
   prompt: string | null;
   dayOne: boolean;
   situational: boolean;
+  /** Qualitative habit: ask how you showed up (1–7). */
+  rate: boolean;
   timeOfDay: TimeOfDay | null;
   bonus: boolean;
 };
@@ -149,7 +151,9 @@ export function interpret(title: string, type: HabitType): Omit<ParsedHabit, "ti
     else if (/grateful|you learned|journal|\bevening\b|\bnight\b/i.test(title)) timeOfDay = "evening";
   }
 
-  return { emoji: pick(HABIT_EMOJI, title, "✅"), amount, prompt, dayOne, situational, timeOfDay };
+  // No count, write-up or journal: "did I?" isn't the whole story, so ask how it went.
+  const rate = !amount && !prompt && !dayOne;
+  return { emoji: pick(HABIT_EMOJI, title, "✅"), amount, prompt, dayOne, situational, rate, timeOfDay };
 }
 
 export function parsePlan(text: string): ParseResult {
