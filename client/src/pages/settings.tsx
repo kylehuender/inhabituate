@@ -132,7 +132,7 @@ export default function SettingsPage() {
     resetData();
     refreshEverything();
     setConfirmReset(false);
-    toast({ title: "Started over", description: "Your starter habits are back and your history was cleared." });
+    toast({ title: "Started over", description: "Everything was cleared. Add habits with + or import a list." });
   };
 
   const { data: categories = [], isLoading: categoriesLoading } = useQuery<Category[]>({
@@ -593,8 +593,9 @@ export default function SettingsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Start over?</AlertDialogTitle>
             <AlertDialogDescription>
-              This deletes all your check-offs, habits and categories on this phone and puts the starter habits
-              back. Download a backup first if you might want them later. This can't be undone.
+              This deletes all your habits, life areas, check-offs, ratings, notes and settings on this phone,
+              leaving it empty. Only your name and colours stay. Download a backup first if you might want them
+              later. This can't be undone.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

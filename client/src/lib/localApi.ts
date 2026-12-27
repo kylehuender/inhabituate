@@ -149,9 +149,21 @@ export function importBackup(text: string) {
   saveData(data);
 }
 
-/** Wipe everything and start again with the starter habits. */
+/**
+ * Wipe everything: habits, areas, check-offs, notes, coach and settings.
+ * Only your name and the look you picked (accent, icon) stay.
+ */
 export function resetData() {
-  saveData(createSeedData());
+  const old = loadData().profile;
+  const profile: Profile = { ...emptyProfile(), firstName: old.firstName, lastName: old.lastName };
+  if (old.accent) profile.accent = old.accent;
+  saveData({ version: 1, profile, categories: [], habits: [], completions: [], skipped: [], notes: {} });
+  // Per-phone extras that belong to the old data.
+  for (const k of Object.keys(localStorage)) {
+    if (k.startsWith("inhabituate-collapsed-") || ["inhabituate-timer", "inhabituate-group-by", "inhabituate-show-bonus", "inhabituate-ai-key", "inhabituate-period-view"].includes(k)) {
+      localStorage.removeItem(k);
+    }
+  }
 }
 
 /** Ask the browser not to clear our storage when space runs low. */
