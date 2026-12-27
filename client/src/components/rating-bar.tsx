@@ -3,6 +3,7 @@ import { X } from "lucide-react";
 import { useHabits } from "@/lib/useHabits";
 import { RATING_LABELS, ratingOn } from "@/lib/periods";
 import { closeRating, useRatingTarget } from "@/lib/rating";
+import { openWriteIn } from "@/lib/writeIn";
 import { cn } from "@/lib/utils";
 
 /** Red → amber → green for 1 → 7. */
@@ -57,7 +58,8 @@ export function RatingBar() {
     if (!target || touched) return;
     const id = window.setTimeout(() => {
       closeRating();
-      if (habit && !current) rateHabit(habit, target.key, null, true);
+      if (habit && !current) rateHabit(habit, target.key, null, !target.thenWriteIn);
+      if (habit && target.thenWriteIn) openWriteIn(habit.id, target.key);
     }, 12000);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -67,8 +69,9 @@ export function RatingBar() {
   const shown = hover ?? current ?? null;
 
   const pick = (r: number) => {
-    rateHabit(habit, target.key, r, !current);
+    rateHabit(habit, target.key, r, !current && !target.thenWriteIn);
     closeRating();
+    if (target.thenWriteIn) openWriteIn(habit.id, target.key);
   };
 
   return (
@@ -91,7 +94,8 @@ export function RatingBar() {
           type="button"
           onClick={() => {
             closeRating();
-            if (!current) rateHabit(habit, target.key, null, true);
+            if (!current) rateHabit(habit, target.key, null, !target.thenWriteIn);
+            if (target.thenWriteIn) openWriteIn(habit.id, target.key);
           }}
           className="pressable -mr-1 -mt-1 rounded-full p-1.5 text-muted-foreground"
           aria-label="Skip rating"

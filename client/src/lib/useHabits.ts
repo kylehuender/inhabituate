@@ -152,6 +152,13 @@ export function useHabits() {
       return;
     }
     if (habit.prompt || habit.dayOne) {
+      // Rated too: check it off and rate first, then write (the rating bar opens the sheet).
+      if (habit.rate && !isDone(habit, key)) {
+        const ch = tapChanges(habit, key);
+        setMarks.mutate({ habitId: habit.id, ...ch });
+        window.setTimeout(() => askRating(habit.id, key, true), 420);
+        return;
+      }
       openWriteIn(habit.id, key);
       return;
     }
@@ -471,8 +478,11 @@ export function useHabits() {
     /** Write-in habits: check off with an answer. */
     saveText: (habit: HabitWithCompletions, key: string, text: string) => {
       const was = isDone(habit, key);
+      const hadText = !!habit.completions.find((c) => c.date === key)?.text;
       setText.mutate({ habitId: habit.id, date: key, text });
       if (!was) afterDone(habit, key);
+      // Rated first, now written: the habit's finished, so offer the next stacked one.
+      else if (habit.rate && !hadText) offerNext(habit, key);
     },
     importHabits,
     /** Set how you showed up (1–7), or null to clear. Then offer the next stacked habit. */
