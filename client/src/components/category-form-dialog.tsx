@@ -1,5 +1,9 @@
 import { useForm } from "react-hook-form";
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
+import Picker from "@emoji-mart/react";
+import data from "@emoji-mart/data";
+import { SmilePlus } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
@@ -53,6 +57,7 @@ export function CategoryFormDialog({
 }: CategoryFormDialogProps) {
   const isEditing = !!category;
   
+  const [pickerOpen, setPickerOpen] = useState(false);
   const form = useForm<CategoryFormValues>({
     resolver: zodResolver(categoryFormSchema),
     defaultValues: {
@@ -161,9 +166,44 @@ export function CategoryFormDialog({
                 render={({ field }) => (
                   <FormItem className="w-20">
                     <FormLabel>Emoji</FormLabel>
-                    <FormControl>
-                      <Input placeholder="🧭" maxLength={16} className="text-center text-lg" {...field} data-testid="input-category-emoji" />
-                    </FormControl>
+                    <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
+                      <PopoverTrigger asChild>
+                        <button
+                          type="button"
+                          className="pressable flex h-10 w-full items-center justify-center rounded-md border border-input bg-background text-xl"
+                          aria-label={field.value ? `Emoji ${field.value}, change` : "Choose emoji"}
+                          data-testid="input-category-emoji"
+                        >
+                          {field.value || <SmilePlus className="h-5 w-5 text-muted-foreground" />}
+                        </button>
+                      </PopoverTrigger>
+                      <PopoverContent className="w-auto border-0 p-0 shadow-xl" align="start" collisionPadding={8}>
+                        <Picker
+                          data={data}
+                          onEmojiSelect={(e: { native: string }) => {
+                            field.onChange(e.native);
+                            setPickerOpen(false);
+                          }}
+                          theme="auto"
+                          previewPosition="none"
+                          skinTonePosition="none"
+                          perLine={8}
+                        />
+                        {field.value && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              field.onChange("");
+                              setPickerOpen(false);
+                            }}
+                            className="w-full border-t py-2.5 text-sm font-medium text-muted-foreground"
+                            data-testid="button-clear-category-emoji"
+                          >
+                            Use a colour dot instead
+                          </button>
+                        )}
+                      </PopoverContent>
+                    </Popover>
                   </FormItem>
                 )}
               />
