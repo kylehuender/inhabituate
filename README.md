@@ -53,8 +53,9 @@ spans New Year belongs to one year (for example, Jan 1–3, 2027 are in week 53 
 Grades use the spreadsheet's scale (≥97% A+, >93% A, … <60% F). A habit's grade counts
 only the days (weeks, months) since the habit was added, and the year picker keeps each year separate.
 
-The 39 habits from the spreadsheet (19 daily, 8 weekly, 12 monthly) are loaded the first
-time the app opens. They're grouped into 5 starter categories you can rename or delete in Settings.
+The first time the app opens (and after Start over) a short welcome asks your name, then lets you
+paste a list of habits, pick from ideas in a few life areas, or start empty, and ends with three quick
+tips. Settings → Show welcome again brings it back.
 
 ## Your data
 

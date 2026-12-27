@@ -19,12 +19,13 @@ import { Switch } from "@/components/ui/switch";
 import { Slider } from "@/components/ui/slider";
 import { CategoryFormDialog } from "@/components/category-form-dialog";
 import { ImportSheet } from "@/components/import-sheet";
+import { setOnboarded } from "@/components/welcome";
 import { focusAreaFor, focusSetting, rotation } from "@/lib/areas";
 import { queryClient, apiRequest } from "@/lib/queryClient";
 import { useToast } from "@/hooks/use-toast";
 import { useAuth } from "@/hooks/use-auth";
 import { useTheme } from "@/components/theme-provider";
-import { Plus, Pencil, Trash2, Download, Upload, RotateCcw, Sun, Moon, Smartphone, ChevronRight, Sheet, Trophy, ArrowUpDown, BellRing, ListPlus } from "lucide-react";
+import { Plus, Pencil, Trash2, Download, Upload, RotateCcw, Sun, Moon, Smartphone, ChevronRight, Sheet, Trophy, ArrowUpDown, BellRing, ListPlus, Sparkles } from "lucide-react";
 import { PageBody, PageHeader } from "@/components/app-shell";
 import { cn } from "@/lib/utils";
 import { getAiKey, setAiKey, statsSummary } from "@/lib/aiCoach";
@@ -365,6 +366,7 @@ export default function SettingsPage() {
           <LinkRow icon={Trophy} label="Year in review" href="/review" testId="link-review" />
           <LinkRow icon={ArrowUpDown} label="Reorder habits" href="/reorder" testId="link-reorder" />
           <ActionRow icon={ListPlus} label="Import habits from a list" onClick={() => setImportOpen(true)} testId="button-import-habits" />
+          <ActionRow icon={Sparkles} label="Show welcome again" onClick={() => setOnboarded(false)} testId="button-show-welcome" />
         </Group>
 
         {pausedHabits.length > 0 && (

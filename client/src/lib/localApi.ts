@@ -14,7 +14,6 @@ import type {
   SkippedPeriod,
   User,
 } from "@shared/schema";
-import { seedCategories, seedHabits } from "./seedHabits";
 import { dailyAverage, setRatingCredit } from "./periods";
 
 const STORAGE_KEY = "inhabituate-data-v1";
@@ -62,24 +61,9 @@ function emptyProfile(): Profile {
   };
 }
 
+/** A brand-new install: nothing yet, and the welcome flow shows. */
 function createSeedData(): LocalData {
-  const start = todayKey();
-  const catIds = new Map<string, string>();
-  const categories: Category[] = seedCategories.map((c) => {
-    const id = uid();
-    catIds.set(c.key, id);
-    return { id, name: c.name, color: c.color };
-  });
-  const habits: Habit[] = seedHabits.map((h, i) => ({
-    id: uid(),
-    order: i,
-    title: h.title,
-    emoji: h.emoji,
-    type: h.type,
-    categoryId: catIds.get(h.category) ?? null,
-    createdAt: start,
-  }));
-  return { version: 1, profile: emptyProfile(), categories, habits, completions: [], skipped: [], notes: {} };
+  return { version: 1, profile: { ...emptyProfile(), hasCompletedOnboarding: false }, categories: [], habits: [], completions: [], skipped: [], notes: {} };
 }
 
 // ---------- persistence ----------
@@ -155,7 +139,7 @@ export function importBackup(text: string) {
  */
 export function resetData() {
   const old = loadData().profile;
-  const profile: Profile = { ...emptyProfile(), firstName: old.firstName, lastName: old.lastName };
+  const profile: Profile = { ...emptyProfile(), firstName: old.firstName, lastName: old.lastName, hasCompletedOnboarding: false };
   if (old.accent) profile.accent = old.accent;
   saveData({ version: 1, profile, categories: [], habits: [], completions: [], skipped: [], notes: {} });
   // Per-phone extras that belong to the old data.
