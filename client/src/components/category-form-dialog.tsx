@@ -1,9 +1,8 @@
 import { useForm } from "react-hook-form";
 import { useEffect, useState } from "react";
-import Picker from "@emoji-mart/react";
-import data from "@emoji-mart/data";
 import { SmilePlus } from "lucide-react";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { EmojiPanel } from "@/components/emoji-panel";
+import { cn } from "@/lib/utils";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
@@ -166,44 +165,16 @@ export function CategoryFormDialog({
                 render={({ field }) => (
                   <FormItem className="w-20">
                     <FormLabel>Emoji</FormLabel>
-                    <Popover open={pickerOpen} onOpenChange={setPickerOpen}>
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          className="pressable flex h-10 w-full items-center justify-center rounded-md border border-input bg-background text-xl"
-                          aria-label={field.value ? `Emoji ${field.value}, change` : "Choose emoji"}
-                          data-testid="input-category-emoji"
-                        >
-                          {field.value || <SmilePlus className="h-5 w-5 text-muted-foreground" />}
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto border-0 p-0 shadow-xl" align="start" collisionPadding={8}>
-                        <Picker
-                          data={data}
-                          onEmojiSelect={(e: { native: string }) => {
-                            field.onChange(e.native);
-                            setPickerOpen(false);
-                          }}
-                          theme="auto"
-                          previewPosition="none"
-                          skinTonePosition="none"
-                          perLine={8}
-                        />
-                        {field.value && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              field.onChange("");
-                              setPickerOpen(false);
-                            }}
-                            className="w-full border-t py-2.5 text-sm font-medium text-muted-foreground"
-                            data-testid="button-clear-category-emoji"
-                          >
-                            Use a colour dot instead
-                          </button>
-                        )}
-                      </PopoverContent>
-                    </Popover>
+                    <button
+                      type="button"
+                      onClick={() => setPickerOpen((o) => !o)}
+                      aria-expanded={pickerOpen}
+                      className={cn("pressable flex h-10 w-full items-center justify-center rounded-md border bg-background text-xl", pickerOpen ? "border-primary ring-1 ring-primary" : "border-input")}
+                      aria-label={field.value ? `Emoji ${field.value}, change` : "Choose emoji"}
+                      data-testid="input-category-emoji"
+                    >
+                      {field.value || <SmilePlus className="h-5 w-5 text-muted-foreground" />}
+                    </button>
                   </FormItem>
                 )}
               />
@@ -220,6 +191,25 @@ export function CategoryFormDialog({
                 )}
               />
             </div>
+
+            {pickerOpen && (
+              <EmojiPanel
+                onPick={(e) => {
+                  form.setValue("emoji", e, { shouldDirty: true });
+                  setPickerOpen(false);
+                }}
+                onClear={
+                  form.watch("emoji")
+                    ? () => {
+                        form.setValue("emoji", "", { shouldDirty: true });
+                        setPickerOpen(false);
+                      }
+                    : undefined
+                }
+                clearLabel="Use a colour dot instead"
+                testId="category-emoji-panel"
+              />
+            )}
 
             <div className="flex justify-end gap-2 pt-4">
               <Button

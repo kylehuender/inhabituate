@@ -342,3 +342,11 @@
 :root {
   --hero-bg: linear-gradient(135deg, hsl(var(--accent-h, 152) var(--hero-s, 30%) 38%) 0%, hsl(calc(var(--accent-h, 152) + 8) calc(var(--hero-s, 30%) + 5%) 28%) 100%);
 }
+
+/* Inline emoji picker: full width of the sheet, a comfortable height. */
+.emoji-panel em-emoji-picker {
+  width: 100%;
+  height: 360px;
+  --border-radius: 0;
+  --shadow: none;
+}

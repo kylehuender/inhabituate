@@ -4,8 +4,7 @@ import { TIMES_OF_DAY } from "@/lib/routines";
 import { useQuery } from "@tanstack/react-query";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import Picker from "@emoji-mart/react";
-import data from "@emoji-mart/data";
+import { EmojiPanel } from "@/components/emoji-panel";
 import { BarChart3, ChevronDown, Pause, Play, Shuffle, SmilePlus, Sparkles, Trash2 } from "lucide-react";
 import { HABIT_SUGGESTIONS, categoryIdFor, shuffle, unusedSuggestions } from "@/lib/habitSuggestions";
 import { cn } from "@/lib/utils";
@@ -27,9 +26,6 @@ import {
 } from "@/components/ui/form";
 import { Link } from "wouter";
 import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
 } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -274,31 +270,16 @@ export function HabitFormDialog({
                 name="emoji"
                 render={({ field }) => (
                   <FormItem className="space-y-0">
-                    <Popover open={emojiPickerOpen} onOpenChange={setEmojiPickerOpen}>
-                      <PopoverTrigger asChild>
-                        <button
-                          type="button"
-                          className="pressable flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-3xl ring-1 ring-border"
-                          aria-label="Choose emoji"
-                          data-testid="button-emoji-picker"
-                        >
-                          {field.value || <SmilePlus className="h-6 w-6 text-muted-foreground" />}
-                        </button>
-                      </PopoverTrigger>
-                      <PopoverContent className="w-auto border-0 p-0 shadow-xl" align="start" collisionPadding={8}>
-                        <Picker
-                          data={data}
-                          onEmojiSelect={(emoji: { native: string }) => {
-                            field.onChange(emoji.native);
-                            setEmojiPickerOpen(false);
-                          }}
-                          theme="auto"
-                          previewPosition="none"
-                          skinTonePosition="none"
-                          perLine={8}
-                        />
-                      </PopoverContent>
-                    </Popover>
+                    <button
+                      type="button"
+                      onClick={() => setEmojiPickerOpen((o) => !o)}
+                      aria-expanded={emojiPickerOpen}
+                      className={cn("pressable flex h-14 w-14 items-center justify-center rounded-2xl bg-muted text-3xl ring-1", emojiPickerOpen ? "ring-2 ring-primary" : "ring-border")}
+                      aria-label="Choose emoji"
+                      data-testid="button-emoji-picker"
+                    >
+                      {field.value || <SmilePlus className="h-6 w-6 text-muted-foreground" />}
+                    </button>
                   </FormItem>
                 )}
               />
@@ -321,6 +302,15 @@ export function HabitFormDialog({
                 )}
               />
             </div>
+
+            {emojiPickerOpen && (
+              <EmojiPanel
+                onPick={(e) => {
+                  form.setValue("emoji", e, { shouldDirty: true });
+                  setEmojiPickerOpen(false);
+                }}
+              />
+            )}
 
             {!isEditing && ideas.length > 0 && !watchedTitle.trim() && (
               <div data-testid="habit-ideas">
