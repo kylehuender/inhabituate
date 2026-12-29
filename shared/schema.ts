@@ -33,6 +33,8 @@ export type Habit = {
   pauses?: HabitPause[];
   /** Why this habit matters to you (shown when it's slipping). */
   why?: string | null;
+  /** What you judge the habit on, shown under its title. */
+  description?: string | null;
   /** Daily habits: when in the day it usually happens (groups Today into routines). */
   timeOfDay?: TimeOfDay | null;
   /** An amount to reach each period, e.g. 8 glasses a day, 20 minutes a day, or 2 times a week. */

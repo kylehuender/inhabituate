@@ -140,6 +140,12 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
           </div>
         </div>
 
+        {habit.description && (
+          <p className="mt-3 text-[15px] leading-relaxed text-foreground/85" data-testid="text-habit-description">
+            {habit.description}
+          </p>
+        )}
+
         {habit.why && (
           <p className="mt-3 rounded-2xl bg-card px-4 py-3 text-sm italic text-muted-foreground ring-1 ring-border/50" data-testid="text-why">
             “{habit.why}”

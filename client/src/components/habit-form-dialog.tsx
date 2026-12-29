@@ -28,6 +28,7 @@ import { Link } from "wouter";
 import {
 } from "@/components/ui/popover";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import {
@@ -47,6 +48,7 @@ const habitFormSchema = z.object({
   days: z.array(z.number()).min(1, "Pick at least one day"),
   timesPerWeek: z.number().min(1).max(7),
   why: z.string().max(200),
+  description: z.string().max(300),
   timeOfDay: z.string(),
   useAmount: z.boolean(),
   amountTarget: z.number().min(2).max(10000),
@@ -65,6 +67,7 @@ type HabitSubmit = Pick<HabitFormValues, "title" | "emoji" | "type" | "categoryI
   days: number[] | null;
   timesPerWeek: number | null;
   why: string | null;
+  description: string | null;
   timeOfDay: string | null;
   amount: { target: number; unit: string } | null;
   after: string | null;
@@ -147,6 +150,7 @@ export function HabitFormDialog({
       days: ALL_DAYS,
       timesPerWeek: 1,
       why: "",
+      description: "",
       ...EXTRA_DEFAULTS,
     },
   });
@@ -166,6 +170,7 @@ export function HabitFormDialog({
           days: habit.days?.length ? habit.days : ALL_DAYS,
           timesPerWeek: habit.timesPerWeek || 1,
           why: habit.why ?? "",
+          description: habit.description ?? "",
           timeOfDay: habit.timeOfDay ?? "",
           useAmount: !!habit.amount,
           amountTarget: habit.amount?.target ?? 8,
@@ -187,6 +192,7 @@ export function HabitFormDialog({
           days: ALL_DAYS,
           timesPerWeek: 1,
           why: "",
+          description: "",
           ...EXTRA_DEFAULTS,
         });
       }
@@ -206,6 +212,7 @@ export function HabitFormDialog({
       days: data.type === "daily" && data.days.length < 7 ? [...data.days].sort() : null,
       timesPerWeek: data.type === "weekly" && !data.useAmount && data.timesPerWeek > 1 ? data.timesPerWeek : null,
       why: data.why.trim() || null,
+      description: data.description.trim() || null,
       timeOfDay: data.type === "daily" && data.timeOfDay ? data.timeOfDay : null,
       amount: data.useAmount && data.amountUnit.trim() ? { target: data.amountTarget, unit: data.amountUnit.trim() } : null,
       after: data.type === "daily" && data.after ? data.after : null,
@@ -302,6 +309,25 @@ export function HabitFormDialog({
                 )}
               />
             </div>
+
+            <FormField
+              control={form.control}
+              name="description"
+              render={({ field }) => (
+                <FormItem className="-mt-2 space-y-1">
+                  <FormControl>
+                    <Textarea
+                      placeholder="Description (optional): what you're judging yourself on, e.g. Did I act in line with my values today?"
+                      rows={2}
+                      maxLength={300}
+                      className="min-h-0 resize-none rounded-2xl text-[15px]"
+                      {...field}
+                      data-testid="input-habit-description"
+                    />
+                  </FormControl>
+                </FormItem>
+              )}
+            />
 
             {emojiPickerOpen && (
               <EmojiPanel

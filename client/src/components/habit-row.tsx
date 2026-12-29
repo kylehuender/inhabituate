@@ -372,6 +372,11 @@ export function HabitRow({
             <span className="line-clamp-2 text-[15px] font-semibold leading-snug">
               {habit.title}
             </span>
+            {habit.description && (
+              <span className="mt-0.5 line-clamp-2 text-[12.5px] leading-snug text-muted-foreground" data-testid={`text-description-${habit.id}`}>
+                {habit.description}
+              </span>
+            )}
             {(() => {
               const area = showArea && habit.category ? habit.category : null;
               const count =

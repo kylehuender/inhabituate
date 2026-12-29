@@ -39,6 +39,7 @@ export function WriteInSheet() {
             {habit.emoji} {habit.title}
           </DialogTitle>
           <DialogDescription>{when}</DialogDescription>
+          {habit.description && <p className="pt-1 text-sm text-muted-foreground" data-testid="text-writein-description">{habit.description}</p>}
         </DialogHeader>
         {(habit.prompt || !habit.dayOne) && (
           <div className="mt-4">

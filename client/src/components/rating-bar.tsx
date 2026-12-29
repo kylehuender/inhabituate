@@ -89,6 +89,11 @@ export function RatingBar() {
           <p className="truncate text-xs text-muted-foreground">
             {habit.emoji} {habit.title}
           </p>
+          {habit.description && (
+            <p className="mt-1 text-[13px] leading-snug text-foreground/80" data-testid="text-rating-description">
+              {habit.description}
+            </p>
+          )}
         </div>
         <button
           type="button"

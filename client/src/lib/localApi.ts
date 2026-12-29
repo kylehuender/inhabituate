@@ -208,6 +208,8 @@ function pickHabitFields(body: any): Partial<Habit> {
     const n = Math.round(Number(body.timesPerWeek));
     out.timesPerWeek = n >= 2 && n <= 7 ? n : null;
   }
+  if (body && "description" in body)
+    out.description = typeof body.description === "string" && body.description.trim() ? body.description.trim().replace(/\s+/g, " ").slice(0, 300) : null;
   if (body && "why" in body) out.why = typeof body.why === "string" && body.why.trim() ? body.why.trim().slice(0, 200) : null;
   if (body && "timeOfDay" in body) out.timeOfDay = ["morning", "afternoon", "evening"].includes(body.timeOfDay) ? body.timeOfDay : null;
   if (body && "amount" in body) {
@@ -258,6 +260,7 @@ function newHabit(data: LocalData, fields: Partial<Habit>, order: number): Habit
     ...(fields.days !== undefined ? { days: fields.days } : {}),
     ...(fields.timesPerWeek !== undefined ? { timesPerWeek: fields.timesPerWeek } : {}),
     ...(fields.why ? { why: fields.why } : {}),
+    ...(fields.description ? { description: fields.description } : {}),
     ...(fields.timeOfDay ? { timeOfDay: fields.timeOfDay } : {}),
     ...(fields.amount ? { amount: fields.amount } : {}),
     ...(fields.after && data.habits.some((h) => h.id === fields.after) ? { after: fields.after } : {}),
