@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useLocation } from "wouter";
-import { Ban, BarChart3, Check, CircleSlash, Pencil } from "lucide-react";
+import { BarChart3, Check, CircleSlash, EyeOff, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { openHabitEditor, setOpenRow, useOpenRow } from "@/lib/habitEditor";
 import { haptic } from "@/lib/useHabits";
@@ -74,7 +74,7 @@ const RIGHT_OPEN = ACTION_W; // swipe right: Stats
 export const actionWidth = (leftActions: number) => (leftActions >= 4 ? 68 : leftActions === 1 ? 88 : ACTION_W);
 
 function useRowGestures(habitId: string, leftActions = 2) {
-  const LEFT_OPEN = -actionWidth(leftActions) * leftActions; // swipe left: (Didn't come up +) (Not today +) Edit + Delete
+  const LEFT_OPEN = -actionWidth(leftActions) * leftActions; // swipe left: Skip + Hide (or Edit)
   const openRow = useOpenRow();
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
@@ -248,9 +248,9 @@ export function HabitRow({
   leaveOnCheck?: boolean;
   /** For "N times a week" habits: shows N/target instead of a plain circle. */
   progress?: Progress;
-  /** Adds a "Not today" swipe action: marks the habit missed for this period. */
+  /** Adds a "Hide" swipe action: marks the habit missed for this period (counts against the grade). */
   onMiss?: () => void;
-  /** Situational habits: "Didn't come up" (neutral for grades). */
+  /** Adds a "Skip" swipe action: the period doesn't count for or against the grade. */
   onNoChance?: () => void;
   /** Show the area's colour dot and name under the title (off where the list is already grouped). */
   showArea?: boolean;
@@ -299,7 +299,7 @@ export function HabitRow({
           <div className="flex">
             {onNoChance && (
               <SwipeAction
-                label="Didn't come up"
+                label="Skip"
                 icon={<CircleSlash className="h-5 w-5" />}
                 className="bg-sky-600"
                 width={aw}
@@ -312,8 +312,8 @@ export function HabitRow({
             )}
             {onMiss && (
               <SwipeAction
-                label="Not today"
-                icon={<Ban className="h-5 w-5" />}
+                label="Hide"
+                icon={<EyeOff className="h-5 w-5" />}
                 className="bg-orange-500"
                 onClick={() => {
                   gest.close();

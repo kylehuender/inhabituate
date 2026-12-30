@@ -24,6 +24,14 @@ export async function saveCoach(patch: Partial<CoachState>) {
   queryClient.invalidateQueries({ queryKey: ["/api/auth/user"] });
 }
 
+/** Commit to doing a habit in this period (or take it back). */
+export function commitTo(habitId: string, key: string, on = true) {
+  const user = queryClient.getQueryData<User>(["/api/auth/user"]);
+  const list = (user?.coach?.commitments ?? []).filter((c) => !(c.habitId === habitId && c.key === key));
+  if (on) list.push({ habitId, key, at: new Date().toISOString() });
+  return saveCoach({ commitments: list.slice(-200) });
+}
+
 /** Everything the coach knows today, computed once per change to your habits. */
 export function useCoach() {
   const { habits, skippedByType, profile, categories } = useHabits();

@@ -209,7 +209,7 @@ export default function TodayPage() {
 
             {habits.length > 0 && (
               <p className="mt-4 text-center text-[12px] text-muted-foreground" data-testid="text-edit-tip">
-                Swipe left: not today · right: stats · hold to edit
+                Swipe left: skip or hide · right: stats · hold to edit
               </p>
             )}
 
@@ -377,8 +377,9 @@ function ChecklistSection({
   };
 
   const { missed, focusArea } = useCoach();
-  const { markMissed, markNoChance, categories, habits: allHabits, skippedByType, curve } = useHabits();
+  const { markMissed, markNoChance, categories, habits: allHabits, skippedByType, curve, profile } = useHabits();
   const key = period.key;
+  const committed = new Set((profile?.coach?.commitments ?? []).filter((c) => c.key === key).map((c) => c.habitId));
   const settled = (h: HabitWithCompletions) => isMissedOn(h, key) || isNoChance(h, key);
   // Routine order: time of day, then your order, with stacked habits after their anchor.
   const given = routineOrder(habits.filter((h) => !isDone(h, key) && settled(h)), habits);
@@ -447,7 +448,7 @@ function ChecklistSection({
             given.some((h) => !h.bonus) ? (
               <p className="mb-3 rounded-2xl bg-card px-4 py-3 text-sm text-muted-foreground ring-1 ring-border/50" data-testid={`text-nothing-left-${sectionId}`}>
                 Nothing left for {title.toLowerCase()}. {done.filter((h) => !h.bonus).length > 0 ? `${done.filter((h) => !h.bonus).length} done, ` : ""}
-                {given.filter((h) => !h.bonus).length} not happening.
+                {given.filter((h) => !h.bonus).length} skipped or hidden.
               </p>
             ) : celebration ? (
               <div className="animate-rise-in mb-3 flex items-center gap-3 rounded-2xl bg-primary/10 p-4 ring-1 ring-primary/20" data-testid="text-all-done">
@@ -517,12 +518,12 @@ function ChecklistSection({
                               />
                             ) : undefined
                           }
-                          meta={habitHint(h, key, byId.get(h.after ?? ""))}
+                          meta={habitHint(h, key, byId.get(h.after ?? ""), committed.has(h.id))}
                           leaveOnCheck={wouldComplete(h, key)}
                           progress={progressIn(h, key)}
                           onToggle={() => onToggle(h)}
                           onMiss={() => markMissed(h, key)}
-                          onNoChance={h.situational ? () => markNoChance(h, key) : undefined}
+                          onNoChance={() => markNoChance(h, key)}
                         />
                       ))}
                     </RowGroup>
@@ -575,7 +576,7 @@ function ChecklistSection({
             data-testid={`toggle-not-today-${sectionId}`}
           >
             <ChevronDown className={cn("h-4 w-4 transition-transform", showGiven ? "" : "-rotate-90")} />
-            Not {periodName} · {given.length}
+            Skipped & hidden · {given.length}
           </button>
           {showGiven && (
             <RowGroup className="animate-rise-in">
@@ -588,7 +589,7 @@ function ChecklistSection({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className={cn("block truncate text-[15px] font-semibold text-muted-foreground", !nc && "line-through decoration-muted-foreground/40")}>{h.title}</span>
-                      <span className={cn("block text-xs", nc ? "text-sky-600" : "text-orange-600")}>{nc ? "Didn't come up · doesn't count" : "Counted as missed"}</span>
+                      <span className={cn("block text-xs", nc ? "text-sky-600" : "text-orange-600")}>{nc ? "Skipped · doesn't count" : "Hidden · counted as missed"}</span>
                     </span>
                     <button
                       type="button"
@@ -611,9 +612,10 @@ function ChecklistSection({
 }
 
 /** Small hints under a habit: count so far, stacking, and icons for write-in, Day One, rating, situational. */
-function habitHint(h: HabitWithCompletions, key: string, anchor?: HabitWithCompletions) {
+function habitHint(h: HabitWithCompletions, key: string, anchor?: HabitWithCompletions, committed = false) {
   const p = progressIn(h, key);
   const bits: string[] = [];
+  if (committed) bits.push("🤝 Committed");
   if (h.amount && p.target > 1) bits.push(`${p.count} of ${p.target} ${h.amount.unit}`);
   else if (p.target > 1) bits.push(`${p.count} of ${p.target} days`);
   if (anchor) bits.push(`↳ after ${anchor.emoji}`);

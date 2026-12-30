@@ -119,6 +119,8 @@ export type User = {
     focus?: { habitId: string; week: string } | null;
     dismissed?: Record<string, string>;
     seen?: string[];
+    commitments?: { habitId: string; key: string; at: string }[];
+    laterFor?: Record<string, string>;
   };
   /** Accent colour name (see lib/themes.ts). */
   accent?: string | null;

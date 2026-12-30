@@ -239,7 +239,7 @@ export function useHabits() {
     if (!missed) return;
     const when = periodWord(habit.type, key);
     toast({
-      title: `${habit.emoji} ${habit.title}: not ${when}`,
+      title: `${habit.emoji} ${habit.title}: hidden ${when}`,
       description: "Counted as missed. Tomorrow's a fresh start.",
       duration: 5000,
       action: createElement(
@@ -302,7 +302,7 @@ export function useHabits() {
     noChance.mutate({ habitId: habit.id, key, on });
     if (!on) return;
     toast({
-      title: `${habit.emoji} ${habit.title}: didn't come up ${periodWord(habit.type, key)}`,
+      title: `${habit.emoji} ${habit.title}: skipped ${periodWord(habit.type, key)}`,
       description: "It won't count for or against you.",
       duration: 5000,
       action: createElement(

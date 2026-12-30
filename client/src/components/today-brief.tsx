@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from "react";
 import { Link } from "wouter";
 import { ChevronDown, ChevronRight, Compass } from "lucide-react";
-import { saveCoach, useCoach } from "@/lib/useCoach";
+import { commitTo, saveCoach, useCoach } from "@/lib/useCoach";
+import { commitProposals, commitmentStatus, type Tip } from "@/lib/coach";
 import { useHabits } from "@/lib/useHabits";
 import { areaYearStat, focusSetting, nextFocusArea } from "@/lib/areas";
 import { calculateGrade, gradeHex } from "@/lib/gradeUtils";
@@ -9,8 +10,8 @@ import { isDone, isDue, isNoChance, periodFor } from "@/lib/periods";
 import { cn } from "@/lib/utils";
 
 /**
- * One card under the grade: last week's recap (until you've read it), this
- * week's focus area, and the coach's tip — each a single line that opens up.
+ * Under the grade: the coach (always open), then last week's recap (until
+ * you've read it) and this week's focus area, each a line that opens up.
  */
 export function TodayBrief() {
   const { recap, state, tips, focusArea } = useCoach();
@@ -39,10 +40,13 @@ export function TodayBrief() {
   }
   const next = focusArea && focusSetting(profile).mode === "rotate" ? nextFocusArea(profile, categories, habits, now) : null;
 
-  if (!showRecap && !focusArea && !tip) return null;
   const delta = recap && recap.prevPct !== null ? recap.pct - recap.prevPct : null;
+  const rows = showRecap || (focusArea && area);
 
   return (
+    <>
+    <CoachCard tips={tips} tip={tip} tipIndex={tipIndex} onNextTip={() => setTipIndex((tipIndex + 1) % tips.length)} />
+    {rows && (
     <section className="animate-rise-in mt-3 divide-y divide-border/60 overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/50" data-testid="card-brief">
       {showRecap && recap && (
         <BriefRow
@@ -125,39 +129,110 @@ export function TodayBrief() {
         </BriefRow>
       )}
 
-      {tip && (
-        <BriefRow
-          id="coach"
-          open={open === "coach"}
-          onToggle={toggle}
-          icon={<span className="text-lg">{tip.emoji}</span>}
-          iconClass="bg-primary/10"
-          label="Coach"
-          title={<span data-testid="text-coach-title">{tip.title}</span>}
-          testId="card-coach"
-        >
-          <p className="text-muted-foreground">{tip.body}</p>
-          <div className="flex items-center justify-between">
-            {tip.href ? (
-              <Link href={tip.href} className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary">
-                Open habit <ChevronRight className="h-3.5 w-3.5" />
-              </Link>
-            ) : (
-              <span />
-            )}
-            {tips.length > 1 && (
-              <button
-                type="button"
-                onClick={() => setTipIndex((tipIndex + 1) % tips.length)}
-                className="pressable inline-flex items-center gap-0.5 text-[13px] font-medium text-primary"
-                data-testid="button-next-tip"
-              >
-                Next tip ({Math.min(tipIndex, tips.length - 1) + 1}/{tips.length}) <ChevronRight className="h-3.5 w-3.5" />
-              </button>
-            )}
+    </section>
+    )}
+    </>
+  );
+}
+
+/**
+ * The coach, always open: a commitment to make (a habit you've missed a few
+ * times in a row), the commitments you've made today, and one tip.
+ */
+function CoachCard({ tips, tip, tipIndex, onNextTip }: { tips: Tip[]; tip: Tip | undefined; tipIndex: number; onNextTip: () => void }) {
+  const { habits, skippedByType, profile } = useHabits();
+  const { state } = useCoach();
+  const now = new Date();
+  const proposal = commitProposals(habits, skippedByType, state, now)[0];
+  const status = commitmentStatus(habits, state, now);
+  if (!proposal && !status.open.length && !tip) return null;
+
+  const when = (h: { type: string }) => (h.type === "daily" ? "today" : "this week");
+  const unit = (h: { type: string }, n: number) => (h.type === "daily" ? (n === 1 ? "day" : "days") : n === 1 ? "week" : "weeks");
+  const name = profile?.firstName;
+
+  return (
+    <section className="animate-rise-in mt-3 overflow-hidden rounded-2xl bg-card shadow-sm ring-1 ring-border/50" data-testid="card-coach">
+      <div className="flex items-center gap-2 px-4 pt-3.5">
+        <span className="text-[11px] font-semibold uppercase tracking-wide text-primary">Coach</span>
+        {status.total > 0 && (
+          <span className="ml-auto text-[11px] font-medium text-muted-foreground" data-testid="text-commit-record">
+            🤝 {status.kept} of {status.total} commitments kept
+          </span>
+        )}
+      </div>
+
+      {proposal && (
+        <div className="mx-3 mt-2.5 rounded-xl bg-primary/8 p-3.5 ring-1 ring-primary/20" style={{ backgroundColor: "hsl(var(--primary) / 0.07)" }} data-testid="card-commit">
+          <p className="text-[15px] font-semibold leading-snug">
+            {proposal.habit.emoji} {proposal.habit.title}
+          </p>
+          <p className="mt-1 text-sm leading-snug text-muted-foreground">
+            Missed {proposal.run} {unit(proposal.habit, proposal.run)} in a row. People who commit out loud are far more likely to follow through.
+            {name ? ` Will you commit to it ${when(proposal.habit)}, ${name}?` : ` Will you commit to it ${when(proposal.habit)}?`}
+          </p>
+          <div className="mt-3 flex gap-2">
+            <button
+              type="button"
+              onClick={() => commitTo(proposal.habit.id, proposal.key)}
+              className="pressable rounded-full bg-primary px-4 py-2 text-[13px] font-semibold text-primary-foreground"
+              data-testid="button-commit"
+            >
+              🤝 I commit
+            </button>
+            <button
+              type="button"
+              onClick={() => saveCoach({ laterFor: { ...(state.laterFor ?? {}), [proposal.habit.id]: proposal.key } })}
+              className="pressable rounded-full px-3 py-2 text-[13px] font-medium text-muted-foreground"
+              data-testid="button-commit-later"
+            >
+              Maybe later
+            </button>
           </div>
-        </BriefRow>
+        </div>
       )}
+
+      {status.open.length > 0 && (
+        <div className="mt-2.5 px-4" data-testid="list-commitments">
+          <p className="text-[12px] font-medium text-muted-foreground">Your commitments</p>
+          <ul className="mt-1 space-y-1">
+            {status.open.map(({ habit, done }) => (
+              <li key={habit.id} className="flex items-center gap-2 text-[14px]" data-testid={`commitment-${habit.id}`}>
+                <span className={cn("flex h-5 w-5 items-center justify-center rounded-full text-[11px]", done ? "bg-emerald-500 text-white" : "ring-2 ring-primary/40")}>{done ? "✓" : ""}</span>
+                <span className={cn("min-w-0 flex-1 truncate", done && "text-muted-foreground line-through")}>
+                  {habit.emoji} {habit.title}
+                </span>
+                <span className={cn("text-xs font-medium", done ? "text-emerald-600" : "text-primary")}>{done ? "Kept" : when(habit)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {tip && (
+        <div className={cn("flex gap-3 px-4 pb-3.5", proposal || status.open.length ? "mt-3 border-t border-border/60 pt-3" : "mt-1.5")}>
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-lg">{tip.emoji}</span>
+          <div className="min-w-0 flex-1">
+            <p className="text-[15px] font-semibold leading-snug" data-testid="text-coach-title">{tip.title}</p>
+            <p className="mt-0.5 text-sm leading-snug text-muted-foreground">{tip.body}</p>
+            <div className="mt-1.5 flex items-center justify-between">
+              {tip.href ? (
+                <Link href={tip.href} className="inline-flex items-center gap-0.5 text-[13px] font-medium text-primary">
+                  Open habit <ChevronRight className="h-3.5 w-3.5" />
+                </Link>
+              ) : (
+                <span />
+              )}
+              {tips.length > 1 && (
+                <button type="button" onClick={onNextTip} className="pressable inline-flex items-center gap-0.5 text-[13px] font-medium text-primary" data-testid="button-next-tip">
+                  Next tip ({Math.min(tipIndex, tips.length - 1) + 1}/{tips.length}) <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      {!tip && <div className="pb-3.5" />}
     </section>
   );
 }

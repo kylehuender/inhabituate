@@ -734,7 +734,7 @@ export function HabitFormDialog({
                   <label className="flex items-center justify-between gap-3 border-t border-border/60 pt-3">
                     <span>
                       <span className="block text-[15px] font-medium">Only when it comes up</span>
-                      <span className="block text-xs text-muted-foreground">Like owning a mistake. Mark "Didn't come up" and it won't count either way.</span>
+                      <span className="block text-xs text-muted-foreground">Like owning a mistake. Shows "if it comes up" on Today, as a reminder that skipping is expected.</span>
                     </span>
                     <Switch checked={field.value} onCheckedChange={field.onChange} data-testid="switch-situational" />
                   </label>

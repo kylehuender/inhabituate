@@ -35,7 +35,13 @@ export type CoachState = {
   dismissed?: Record<string, string>;
   /** Achievement ids already celebrated. */
   seen?: string[];
+  /** Habits you committed to doing in a given period (day, week, …). */
+  commitments?: Commitment[];
+  /** "Maybe later" on a commitment proposal: habit id → period key it was waved off for. */
+  laterFor?: Record<string, string>;
 };
+
+export type Commitment = { habitId: string; key: string; at: string };
 
 const WEEKDAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
@@ -513,3 +519,61 @@ export function achievements(habits: Habit[], skipped: Skipped, days: Day[], now
     { id: "checks-1000", emoji: "🏆", title: "Thousand club", desc: "1,000 check-offs", ...checks(1000) },
   ];
 }
+
+// ---------- commitments ----------
+
+/** How many times in a row the habit was due and not done, before the current period. */
+export function missRun(h: Habit, skipped: Skipped, now: Date): number {
+  const max = h.type === "daily" ? 14 : 6;
+  let p = periodFor(h.type, now);
+  let run = 0;
+  for (let i = 0; i < max; i++) {
+    p = shiftPeriod(p, -1);
+    if (p.key < createdKey(h)) break;
+    if (skipped[h.type].has(p.key) || !isScheduled(h, p.key)) continue;
+    if (isDone(h, p.key)) break;
+    run++;
+  }
+  return run;
+}
+
+export type CommitProposal = { habit: Habit; key: string; run: number };
+
+/**
+ * Core daily and weekly habits missed 2+ times in a row, still open now:
+ * the coach suggests committing to them. Worst run first.
+ */
+export function commitProposals(habits: Habit[], skipped: Skipped, state: CoachState, now: Date): CommitProposal[] {
+  const out: CommitProposal[] = [];
+  for (const h of habits) {
+    if (h.bonus || (h.type !== "daily" && h.type !== "weekly")) continue;
+    const key = periodFor(h.type, now).key;
+    if (skipped[h.type].has(key) || !isScheduled(h, key) || isDone(h, key) || isMissedOn(h, key)) continue;
+    if (state.commitments?.some((c) => c.habitId === h.id && c.key === key)) continue;
+    if (state.laterFor?.[h.id] === key) continue;
+    const run = missRun(h, skipped, now);
+    if (run >= 2) out.push({ habit: h, key, run });
+  }
+  return out.sort((a, b) => b.run - a.run);
+}
+
+/** Today's (this period's) commitments, and how past ones went. */
+export function commitmentStatus(habits: Habit[], state: CoachState, now: Date) {
+  const byId = new Map(habits.map((h) => [h.id, h]));
+  const open: { habit: Habit; key: string; done: boolean }[] = [];
+  let kept = 0;
+  let total = 0;
+  for (const c of state.commitments ?? []) {
+    const h = byId.get(c.habitId);
+    if (!h) continue;
+    const current = periodFor(h.type, now).key === c.key;
+    const done = isDone(h, c.key);
+    if (current) open.push({ habit: h, key: c.key, done });
+    if (!current || done) {
+      total++;
+      if (done) kept++;
+    }
+  }
+  return { open, kept, total };
+}
+

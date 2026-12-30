@@ -271,11 +271,11 @@ export default function PeriodPage({ type }: { type: HabitType }) {
                           reason ??
                           (given ? (
                             <span className="font-medium text-orange-600" data-testid={`text-not-happening-${h.id}`}>
-                              Not happening · tap to undo
+                              Hidden · counted as missed · tap to undo
                             </span>
                           ) : noChance ? (
                             <span className="font-medium text-sky-600" data-testid={`text-no-chance-${h.id}`}>
-                              Didn't come up · tap to undo
+                              Skipped · tap to undo
                             </span>
                           ) : h.bonus ? (
                             <span className="text-amber-600">⭐ Bonus</span>
@@ -284,7 +284,7 @@ export default function PeriodPage({ type }: { type: HabitType }) {
                         progress={progressIn(h, sel.key)}
                         onToggle={() => (given ? markMissed(h, sel.key, false) : noChance ? markNoChance(h, sel.key, false) : tap(h, sel.key))}
                         onMiss={!isFuture && !reason && !done && !given && !noChance ? () => markMissed(h, sel.key) : undefined}
-                        onNoChance={h.situational && !isFuture && !reason && !done && !given && !noChance ? () => markNoChance(h, sel.key) : undefined}
+                        onNoChance={!isFuture && !reason && !done && !given && !noChance ? () => markNoChance(h, sel.key) : undefined}
                         trailing={
                           <Link href={`/habits/${h.id}`} className="pressable rounded-full" aria-label={`${h.title} details`} data-testid={`link-habit-${h.id}`}>
                             <GradeChip percentage={yearStat.pct} empty={yearStat.total === 0} />
@@ -297,7 +297,7 @@ export default function PeriodPage({ type }: { type: HabitType }) {
               )}
               {list.length > 0 && (
                 <p className="mt-2 px-1 text-xs text-muted-foreground">
-                  Tap a habit to check it off. Swipe left for Not today, right (or tap its grade) for stats, or hold to edit.{" "}
+                  Tap a habit to check it off. Swipe left to skip (doesn't count) or hide (counts as missed), right (or tap its grade) for stats, or hold to edit.{" "}
                   <Link href={`/reorder/${type}`} className="font-medium text-primary" data-testid="link-reorder-period">
                     Reorder
                   </Link>

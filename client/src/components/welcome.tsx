@@ -107,7 +107,7 @@ export function Welcome() {
     {
       icon: <Hand className="h-7 w-7" />,
       title: "Tap, swipe, hold",
-      body: "Tap a habit to check it off. Swipe left when it isn't happening today, right for its stats. Hold it to edit.",
+      body: "Tap a habit to check it off. Swipe left to Skip it (doesn't count) or Hide it (counts as a miss), right for its stats. Hold it to edit.",
     },
     {
       icon: <Star className="h-7 w-7" />,

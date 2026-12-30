@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { useYear } from "@/components/year-provider";
 import { YearHeatmap } from "@/components/heatmap";
 import { useHabits } from "@/lib/useHabits";
-import { saveCoach, useCoach } from "@/lib/useCoach";
+import { commitTo, saveCoach, useCoach } from "@/lib/useCoach";
 import { recentRecord, suggestionsFor } from "@/lib/coach";
 import { gradeHex } from "@/lib/gradeUtils";
 import { cn } from "@/lib/utils";
@@ -145,6 +145,33 @@ export default function HabitDetailPage({ habitId }: { habitId: string }) {
             {habit.description}
           </p>
         )}
+
+        {(() => {
+          const k = periodFor(habit.type, new Date()).key;
+          if (habit.type === "monthly" || habit.type === "quarterly" || !isScheduled(habit, k)) return null;
+          const on = !!coach.state.commitments?.some((c) => c.habitId === habit.id && c.key === k);
+          const done = isDone(habit, k);
+          if (done && !on) return null;
+          const when = habit.type === "daily" ? "today" : "this week";
+          return (
+            <div className="mt-3 flex items-center gap-3 rounded-2xl bg-card px-4 py-3 ring-1 ring-border/50" data-testid="card-detail-commit">
+              <span className="text-xl">🤝</span>
+              <span className="min-w-0 flex-1 text-sm">
+                {on ? (done ? `Commitment kept ${when}.` : `You've committed to this ${when}.`) : `Commit to doing this ${when}?`}
+              </span>
+              {!done && (
+                <button
+                  type="button"
+                  onClick={() => commitTo(habit.id, k, !on)}
+                  className={on ? "pressable text-[13px] font-medium text-muted-foreground" : "pressable rounded-full bg-primary px-3.5 py-1.5 text-[13px] font-semibold text-primary-foreground"}
+                  data-testid="button-detail-commit"
+                >
+                  {on ? "Take back" : "I commit"}
+                </button>
+              )}
+            </div>
+          );
+        })()}
 
         {habit.why && (
           <p className="mt-3 rounded-2xl bg-card px-4 py-3 text-sm italic text-muted-foreground ring-1 ring-border/50" data-testid="text-why">
