@@ -68,7 +68,11 @@ export function RatingBar() {
   if (!target || !habit) return null;
   const shown = hover ?? current ?? null;
 
+  // Ignore taps in the first moment: a quick extra tap meant for the sheet behind shouldn't rate or skip.
+  const tooSoon = () => Date.now() - target.at < 350;
+
   const pick = (r: number) => {
+    if (tooSoon()) return;
     rateHabit(habit, target.key, r, !current && !target.thenWriteIn);
     closeRating();
     if (target.thenWriteIn) openWriteIn(habit.id, target.key);
@@ -98,6 +102,7 @@ export function RatingBar() {
         <button
           type="button"
           onClick={() => {
+            if (tooSoon()) return;
             closeRating();
             if (!current) rateHabit(habit, target.key, null, !target.thenWriteIn);
             if (target.thenWriteIn) openWriteIn(habit.id, target.key);

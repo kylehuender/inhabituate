@@ -114,7 +114,8 @@ export function useHabits() {
           if (h.id !== habitId) return h;
           const rest = h.completions.filter((c) => c.date !== date);
           const target = h.amount?.target ?? 1;
-          return { ...h, completions: value > 0 ? [...rest, { id: `tmp-${date}`, habitId, date, value, completed: value >= target }] : rest };
+          const old = h.completions.find((c) => c.date === date);
+          return { ...h, completions: value > 0 ? [...rest, { ...old, id: `tmp-${date}`, habitId, date, value, completed: value >= target }] : rest };
         }),
       );
       return { prev };
@@ -261,7 +262,12 @@ export function useHabits() {
         old?.map((h) =>
           h.id !== habitId
             ? h
-            : { ...h, completions: [...h.completions.filter((c) => c.date !== date), { id: `tmp-${date}`, habitId, date, completed: true, ...(text.trim() ? { text: text.trim() } : {}) }] },
+            : (() => {
+                const old = h.completions.find((c) => c.date === date);
+                const { text: _t, ...keep } = old ?? ({} as Partial<HabitCompletion>);
+                const completed = h.amount ? (old?.value ?? 0) >= h.amount.target : true;
+                return { ...h, completions: [...h.completions.filter((c) => c.date !== date), { ...keep, id: `tmp-${date}`, habitId, date, completed, ...(text.trim() ? { text: text.trim() } : {}) }] };
+              })(),
         ),
       );
       return { prev };
@@ -465,7 +471,13 @@ export function useHabits() {
     setAmount: (habit: HabitWithCompletions, key: string, value: number) => {
       const was = isDone(habit, key);
       setValue.mutate({ habitId: habit.id, date: key, value });
-      if (!was && habit.amount && value >= habit.amount.target) afterDone(habit, key);
+      if (!was && habit.amount && value >= habit.amount.target) {
+        if (habit.prompt || habit.dayOne) {
+          // Rate first if that's on too; the rating card opens the write-in after.
+          if (habit.rate) window.setTimeout(() => askRating(habit.id, key, true), 420);
+          else window.setTimeout(() => openWriteIn(habit.id, key), 420);
+        } else afterDone(habit, key);
+      }
     },
     toggleSkip: (type: HabitType, dateKey: string) => toggleSkip.mutate({ type, dateKey }),
     createHabit,
@@ -482,7 +494,8 @@ export function useHabits() {
       setText.mutate({ habitId: habit.id, date: key, text });
       if (!was) afterDone(habit, key);
       // Rated first, now written: the habit's finished, so offer the next stacked one.
-      else if (habit.rate && !hadText) offerNext(habit, key);
+      // (Amount habits are done before the write-in too.)
+      else if ((habit.rate || habit.amount) && !hadText) offerNext(habit, key);
     },
     importHabits,
     /** Set how you showed up (1–7), or null to clear. Then offer the next stacked habit. */

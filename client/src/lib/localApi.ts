@@ -501,7 +501,15 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     const target = habit.amount?.target ?? 1;
     const rest = data.completions.filter((c) => !(c.habitId === habitId && c.date === date));
     const prev = data.completions.find((c) => c.habitId === habitId && c.date === date);
-    const completion: HabitCompletion = { id: uid(), habitId, date, completed: value >= target, value, ...(prev?.rating && value >= target ? { rating: prev.rating } : {}) };
+    const completion: HabitCompletion = {
+      id: uid(),
+      habitId,
+      date,
+      completed: value >= target,
+      value,
+      ...(prev?.text ? { text: prev.text } : {}),
+      ...(prev?.rating && value >= target ? { rating: prev.rating } : {}),
+    };
     saveData({ ...data, completions: value > 0 ? [...rest, completion] : rest });
     return { status: 200, json: completion };
   }
@@ -514,7 +522,18 @@ function handle(method: string, url: URL, body: any): { status: number; json?: u
     const text = typeof body?.text === "string" ? body.text.trim().slice(0, 2000) : "";
     const rest = data.completions.filter((c) => !(c.habitId === habitId && c.date === date));
     const prev = data.completions.find((c) => c.habitId === habitId && c.date === date);
-    const completion: HabitCompletion = { id: uid(), habitId, date, completed: true, ...(text ? { text } : {}), ...(prev?.rating ? { rating: prev.rating } : {}) };
+    // Amount habits keep the amount logged (and stay done only if it reached the goal).
+    const habit = data.habits.find((h) => h.id === habitId)!;
+    const value = habit.amount ? prev?.value : undefined;
+    const completion: HabitCompletion = {
+      id: uid(),
+      habitId,
+      date,
+      completed: habit.amount ? (value ?? 0) >= habit.amount.target : true,
+      ...(value !== undefined ? { value } : {}),
+      ...(text ? { text } : {}),
+      ...(prev?.rating ? { rating: prev.rating } : {}),
+    };
     saveData({ ...data, completions: [...rest, completion] });
     return { status: 200, json: completion };
   }
